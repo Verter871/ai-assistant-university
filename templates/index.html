@@ -1,0 +1,160 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>AI Assistant | Университет магии</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+    <div class="app-layout">
+
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="brand-symbol">A</div>
+
+                <div>
+                    <div class="brand-name">AI Assistant</div>
+                    <div class="brand-subtitle">
+                        Университет магии
+                    </div>
+                </div>
+            </div>
+
+            <button class="new-chat" id="newChat">
+                <span>+</span>
+                Новый диалог
+            </button>
+
+            <div class="sidebar-section">
+                <div class="sidebar-heading">
+                    ВОЗМОЖНОСТИ
+                </div>
+
+                <div class="feature">
+                    <span class="feature-dot"></span>
+                    Учебное расписание
+                </div>
+
+                <div class="feature">
+                    <span class="feature-dot"></span>
+                    Преподаватели
+                </div>
+
+                <div class="feature">
+                    <span class="feature-dot"></span>
+                    Аудитории и корпуса
+                </div>
+
+                <div class="feature">
+                    <span class="feature-dot"></span>
+                    Экзамены
+                </div>
+
+                <div class="feature">
+                    <span class="feature-dot"></span>
+                    Обращения
+                </div>
+            </div>
+
+            <div class="sidebar-footer">
+                <span class="status-indicator"></span>
+                Локальная версия
+            </div>
+        </aside>
+
+        <main class="main-area">
+            <header class="topbar">
+                <div>
+                    <div class="topbar-title">
+                        Помощник студента
+                    </div>
+
+                    <div class="topbar-subtitle">
+                        Информация об университете
+                    </div>
+                </div>
+
+                <div class="topbar-label">
+                    AI ASSISTANT
+                </div>
+            </header>
+
+            <section class="chat-area" id="chatArea">
+                <div class="messages" id="messages">
+
+                    <div class="welcome" id="welcome">
+                        <div class="welcome-icon">A</div>
+
+                        <h1>Чем я могу помочь?</h1>
+
+                        <p>
+                            Задай вопрос о расписании,
+                            аудиториях, преподавателях
+                            или работе университета.
+                        </p>
+
+                        <div class="suggestions">
+                            <button class="suggestion"
+                                    data-question="Какие пары у КРТ4-21Б в понедельник?">
+                                Расписание группы
+                            </button>
+
+                            <button class="suggestion"
+                                    data-question="Где находится библиотека?">
+                                Где находится библиотека?
+                            </button>
+
+                            <button class="suggestion"
+                                    data-question="Какие корпуса есть в университете?">
+                                Корпуса университета
+                            </button>
+
+                            <button class="suggestion"
+                                    data-question="Когда экзамены у КРТ4-21Б?">
+                                Расписание экзаменов
+                            </button>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+
+            <div class="composer-wrapper">
+                <form class="composer" id="chatForm">
+                    <textarea
+                        id="messageInput"
+                        rows="1"
+                        maxlength="2000"
+                        placeholder="Напишите свой вопрос..."
+                        aria-label="Сообщение"
+                    ></textarea>
+
+                    <button
+                        type="submit"
+                        id="sendButton"
+                        aria-label="Отправить сообщение"
+                    >
+                        ↑
+                    </button>
+                </form>
+
+                <div class="composer-note">
+                    Ответы формируются на основе
+                    учебной базы данных.
+                </div>
+            </div>
+        </main>
+
+    </div>
+
+    <script src="{{ url_for('static', filename='app.js') }}">
+    </script>
+</body>
+</html>
