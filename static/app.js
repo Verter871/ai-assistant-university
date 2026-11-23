@@ -1,28 +1,84 @@
 
 const form = document.getElementById("chatForm");
 const input = document.getElementById("messageInput");
+
 const messages = document.getElementById("messages");
-const chatArea = document.getElementById("chatArea");
+const chatView = document.getElementById("chatView");
+const welcome = document.getElementById("welcome");
+
 const sendButton = document.getElementById("sendButton");
 const newChatButton = document.getElementById("newChat");
-const suggestions = document.querySelectorAll(".suggestion");
+
+const darkThemeButton = document.getElementById("darkTheme");
+const lightThemeButton = document.getElementById("lightTheme");
 
 let isLoading = false;
 
-function scrollToBottom() {
-    chatArea.scrollTop = chatArea.scrollHeight;
-}
 
-function hideWelcome() {
-    const welcome = document.getElementById("welcome");
+// ===================================
+// ТЕМЫ ОФОРМЛЕНИЯ
+// ===================================
 
-    if (welcome) {
-        welcome.remove();
+function applyTheme(theme) {
+    const selected = theme === "light"
+        ? "light"
+        : "dark";
+
+    document.documentElement.dataset.theme = selected;
+
+    darkThemeButton.setAttribute(
+        "aria-pressed",
+        String(selected === "dark")
+    );
+
+    lightThemeButton.setAttribute(
+        "aria-pressed",
+        String(selected === "light")
+    );
+
+    try {
+        localStorage.setItem("magic-theme", selected);
+    } catch {
+        // Тема продолжит работать до перезагрузки.
     }
 }
 
+darkThemeButton.addEventListener("click", () => {
+    applyTheme("dark");
+});
+
+lightThemeButton.addEventListener("click", () => {
+    applyTheme("light");
+});
+
+applyTheme(document.documentElement.dataset.theme);
+
+
+// ===================================
+// ЭКРАНЫ
+// ===================================
+
+function showChat() {
+    welcome.hidden = true;
+    chatView.hidden = false;
+}
+
+function showWelcome() {
+    chatView.hidden = true;
+    welcome.hidden = false;
+}
+
+function scrollToBottom() {
+    chatView.scrollTop = chatView.scrollHeight;
+}
+
+
+// ===================================
+// ОТОБРАЖЕНИЕ СООБЩЕНИЙ
+// ===================================
+
 function createMessage(role, text, isError = false) {
-    hideWelcome();
+    showChat();
 
     const wrapper = document.createElement("div");
     wrapper.className = `message ${role}`;
@@ -34,7 +90,8 @@ function createMessage(role, text, isError = false) {
     if (role === "assistant") {
         const avatar = document.createElement("div");
         avatar.className = "message-avatar";
-        avatar.textContent = "A";
+        avatar.textContent = "M";
+
         wrapper.appendChild(avatar);
     }
 
@@ -43,18 +100,20 @@ function createMessage(role, text, isError = false) {
 
     const label = document.createElement("div");
     label.className = "message-label";
+
     label.textContent = role === "user"
         ? "Вы"
-        : "AI Assistant";
+        : "Магический помощник";
 
     const bubble = document.createElement("div");
     bubble.className = "message-bubble";
 
-    // textContent не интерпретирует HTML из ответа.
+    // Безопасный вывод текста без интерпретации HTML.
     bubble.textContent = text;
 
     content.appendChild(label);
     content.appendChild(bubble);
+
     wrapper.appendChild(content);
     messages.appendChild(wrapper);
 
@@ -63,41 +122,51 @@ function createMessage(role, text, isError = false) {
     return wrapper;
 }
 
-function setLoading(loading) {
-    isLoading = loading;
-    sendButton.disabled = loading;
-    input.disabled = loading;
-    newChatButton.disabled = loading;
 
-    suggestions.forEach(button => {
-        button.disabled = loading;
-    });
+// ===================================
+// СОСТОЯНИЕ ЗАГРУЗКИ
+// ===================================
+
+function setLoading(value) {
+    isLoading = value;
+
+    sendButton.disabled = value;
+    newChatButton.disabled = value;
+    input.disabled = value;
 }
 
+
+// ===================================
+// ОТПРАВКА ВОПРОСА
+// ===================================
+
 async function sendMessage(text) {
-    text = text.trim();
+    text = String(text).trim();
 
     if (!text || isLoading) {
         return;
     }
 
     createMessage("user", text);
+
     input.value = "";
     input.style.height = "auto";
 
     setLoading(true);
 
-    const loadingMessage = createMessage(
+    const loader = createMessage(
         "assistant",
-        "Обрабатываю запрос..."
+        "Ищу ответ..."
     );
 
     try {
         const response = await fetch("/api/chat", {
             method: "POST",
+
             headers: {
                 "Content-Type": "application/json"
             },
+
             body: JSON.stringify({
                 message: text
             })
@@ -105,13 +174,17 @@ async function sendMessage(text) {
 
         const data = await response.json();
 
-        if (!response.ok) {
-            throw new Error(
-                data.error || "Ошибка обработки запроса."
-            );
-        }
+        loader.remove();
 
-        loadingMessage.remove();
+        if (!response.ok) {
+            createMessage(
+                "assistant",
+                data.error || "Ошибка обработки запроса.",
+                true
+            );
+
+            return;
+        }
 
         createMessage(
             "assistant",
@@ -119,11 +192,12 @@ async function sendMessage(text) {
         );
 
     } catch (error) {
-        loadingMessage.remove();
+        loader.remove();
 
         createMessage(
             "assistant",
-            error.message || "Ошибка соединения с сервером.",
+            "Не удалось связаться с сервером. " +
+            "Проверь, запущен ли web_app.py.",
             true
         );
 
@@ -133,34 +207,48 @@ async function sendMessage(text) {
     }
 }
 
-form.addEventListener("submit", event => {
-    event.preventDefault();
 
+// ===================================
+// ОТПРАВКА ФОРМЫ
+// ===================================
+
+form.addEventListener("submit", (event) => {
+    event.preventDefault();
     sendMessage(input.value);
 });
 
-input.addEventListener("keydown", event => {
-    if (event.key === "Enter" && !event.shiftKey) {
-        event.preventDefault();
 
-        if (!event.isComposing) {
-            sendMessage(input.value);
-        }
+// ===================================
+// КЛАВИАТУРА
+// ===================================
+
+input.addEventListener("keydown", (event) => {
+    if (
+        event.key === "Enter" &&
+        !event.shiftKey &&
+        !event.isComposing
+    ) {
+        event.preventDefault();
+        sendMessage(input.value);
     }
 });
 
+
+// ===================================
+// АВТОМАТИЧЕСКАЯ ВЫСОТА ПОЛЯ
+// ===================================
+
 input.addEventListener("input", () => {
     input.style.height = "auto";
-    input.style.height = (
-        Math.min(input.scrollHeight, 150) + "px"
-    );
+
+    input.style.height =
+        Math.min(input.scrollHeight, 175) + "px";
 });
 
-suggestions.forEach(button => {
-    button.addEventListener("click", () => {
-        sendMessage(button.dataset.question);
-    });
-});
+
+// ===================================
+// НОВЫЙ ДИАЛОГ
+// ===================================
 
 newChatButton.addEventListener("click", async () => {
     if (isLoading) {
@@ -175,41 +263,22 @@ newChatButton.addEventListener("click", async () => {
         });
 
         if (!response.ok) {
-            throw new Error("Не удалось очистить диалог.");
+            throw new Error(
+                "Не удалось сбросить контекст диалога."
+            );
         }
 
-        // Убираем старые сообщения с экрана.
         messages.replaceChildren();
-
-        const welcome = document.createElement("div");
-        welcome.className = "welcome";
-
-        const icon = document.createElement("div");
-        icon.className = "welcome-icon";
-        icon.textContent = "A";
-
-        const heading = document.createElement("h1");
-        heading.textContent = "Новый диалог";
-
-        const description = document.createElement("p");
-        description.textContent =
-            "Контекст предыдущего диалога очищен. " +
-            "Можешь задать новый вопрос.";
-
-        welcome.appendChild(icon);
-        welcome.appendChild(heading);
-        welcome.appendChild(description);
-
-        messages.appendChild(welcome);
 
         input.value = "";
         input.style.height = "auto";
-        scrollToBottom();
+
+        showWelcome();
 
     } catch (error) {
         createMessage(
             "assistant",
-            error.message,
+            error.message || "Ошибка создания диалога.",
             true
         );
 

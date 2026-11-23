@@ -1,160 +1,272 @@
 
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
 
-    <title>AI Assistant | Университет магии</title>
+    <meta name="theme-color" content="#140d21">
+    <title>Magic University | AI Assistant</title>
+
+    <script>
+        try {
+            document.documentElement.dataset.theme =
+                localStorage.getItem("magic-theme") === "light"
+                    ? "light"
+                    : "dark";
+        } catch {
+            document.documentElement.dataset.theme = "dark";
+        }
+    </script>
 
     <link rel="stylesheet"
           href="{{ url_for('static', filename='style.css') }}">
 </head>
 
 <body>
-    <div class="app-layout">
+<div class="app">
 
-        <aside class="sidebar">
-            <div class="brand">
-                <div class="brand-symbol">A</div>
+    <!-- БОКОВАЯ ПАНЕЛЬ -->
+    <aside class="sidebar">
 
-                <div>
-                    <div class="brand-name">AI Assistant</div>
-                    <div class="brand-subtitle">
-                        Университет магии
-                    </div>
-                </div>
+        <div class="sidebar-top">
+
+            <div class="university-logo">
+                <span class="logo-main">MAGIC</span>
+                <span class="logo-sub">UNIVERSITY</span>
             </div>
 
-            <button class="new-chat" id="newChat">
-                <span>+</span>
-                Новый диалог
+            <button
+                type="button"
+                class="new-chat"
+                id="newChat">
+                Новый чат
             </button>
 
-            <div class="sidebar-section">
-                <div class="sidebar-heading">
-                    ВОЗМОЖНОСТИ
-                </div>
+            <p class="sidebar-description">
+                Дорогой студент, для максимально
+                комфортного начала обучения магии
+                мы наколдовали чат-бота,
+                который всегда ответит
+                на важные вопросы.
+            </p>
 
-                <div class="feature">
-                    <span class="feature-dot"></span>
-                    Учебное расписание
-                </div>
+            <section class="features">
+                <h2>Возможности</h2>
 
-                <div class="feature">
-                    <span class="feature-dot"></span>
-                    Преподаватели
-                </div>
-
-                <div class="feature">
-                    <span class="feature-dot"></span>
-                    Аудитории и корпуса
-                </div>
-
-                <div class="feature">
-                    <span class="feature-dot"></span>
-                    Экзамены
-                </div>
-
-                <div class="feature">
-                    <span class="feature-dot"></span>
-                    Обращения
-                </div>
-            </div>
-
-            <div class="sidebar-footer">
-                <span class="status-indicator"></span>
-                Локальная версия
-            </div>
-        </aside>
-
-        <main class="main-area">
-            <header class="topbar">
-                <div>
-                    <div class="topbar-title">
-                        Помощник студента
-                    </div>
-
-                    <div class="topbar-subtitle">
-                        Информация об университете
-                    </div>
-                </div>
-
-                <div class="topbar-label">
-                    AI ASSISTANT
-                </div>
-            </header>
-
-            <section class="chat-area" id="chatArea">
-                <div class="messages" id="messages">
-
-                    <div class="welcome" id="welcome">
-                        <div class="welcome-icon">A</div>
-
-                        <h1>Чем я могу помочь?</h1>
-
-                        <p>
-                            Задай вопрос о расписании,
-                            аудиториях, преподавателях
-                            или работе университета.
-                        </p>
-
-                        <div class="suggestions">
-                            <button class="suggestion"
-                                    data-question="Какие пары у КРТ4-21Б в понедельник?">
-                                Расписание группы
-                            </button>
-
-                            <button class="suggestion"
-                                    data-question="Где находится библиотека?">
-                                Где находится библиотека?
-                            </button>
-
-                            <button class="suggestion"
-                                    data-question="Какие корпуса есть в университете?">
-                                Корпуса университета
-                            </button>
-
-                            <button class="suggestion"
-                                    data-question="Когда экзамены у КРТ4-21Б?">
-                                Расписание экзаменов
-                            </button>
-                        </div>
-                    </div>
-
-                </div>
+                <ul class="features-list">
+                    <li>Расписание учебных групп</li>
+                    <li>Расписание преподавателей</li>
+                    <li>Поиск аудиторий и корпусов</li>
+                    <li>Контакты преподавателей</li>
+                    <li>Расписание экзаменов</li>
+                    <li>Библиотека и справка</li>
+                    <li>Регистрация обращений</li>
+                    <li>Связь с сотрудником</li>
+                </ul>
             </section>
 
-            <div class="composer-wrapper">
-                <form class="composer" id="chatForm">
-                    <textarea
-                        id="messageInput"
-                        rows="1"
-                        maxlength="2000"
-                        placeholder="Напишите свой вопрос..."
-                        aria-label="Сообщение"
-                    ></textarea>
+        </div>
+
+        <!-- НИЖНЯЯ ЧАСТЬ ПАНЕЛИ -->
+        <div class="sidebar-bottom">
+
+            <div class="theme-switcher">
+                <div class="theme-title">Оформление</div>
+
+                <div
+                    class="theme-buttons"
+                    role="group"
+                    aria-label="Выбор темы">
 
                     <button
-                        type="submit"
-                        id="sendButton"
-                        aria-label="Отправить сообщение"
-                    >
-                        ↑
-                    </button>
-                </form>
+                        type="button"
+                        class="theme-button"
+                        id="darkTheme"
+                        aria-pressed="true">
 
-                <div class="composer-note">
-                    Ответы формируются на основе
-                    учебной базы данных.
+                        <svg viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.8"
+                             stroke-linecap="round"
+                             stroke-linejoin="round">
+                            <path d="M20.5 14.5A8.5 8.5 0 0 1
+                                     9.5 3.5 8.5 8.5 0 1 0
+                                     20.5 14.5Z"/>
+                        </svg>
+
+                        Тёмная
+                    </button>
+
+                    <button
+                        type="button"
+                        class="theme-button"
+                        id="lightTheme"
+                        aria-pressed="false">
+
+                        <svg viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.8"
+                             stroke-linecap="round">
+                            <circle cx="12" cy="12" r="4"/>
+                            <path d="
+                                M12 2v2
+                                M12 20v2
+                                M4.9 4.9l1.4 1.4
+                                M17.7 17.7l1.4 1.4
+                                M2 12h2
+                                M20 12h2
+                                M4.9 19.1l1.4-1.4
+                                M17.7 6.3l1.4-1.4
+                            "/>
+                        </svg>
+
+                        Светлая
+                    </button>
+
                 </div>
             </div>
-        </main>
 
-    </div>
+            <div class="sidebar-status">
+                <span class="status-indicator"></span>
+                Magic University AI
+                <span class="version">v1.0</span>
+            </div>
 
-    <script src="{{ url_for('static', filename='app.js') }}">
-    </script>
+        </div>
+
+    </aside>
+
+    <!-- ОСНОВНАЯ ОБЛАСТЬ -->
+    <main class="main">
+
+        <div class="background-glow"></div>
+
+        <!-- ГЛАВНЫЙ ЭКРАН -->
+        <section class="welcome" id="welcome">
+
+            <div class="welcome-center">
+
+                <div class="magic-symbol" aria-hidden="true">
+                    <div class="symbol-main"></div>
+                    <div class="symbol-small"></div>
+                </div>
+
+                <h1>
+                    Я - твой магический помощник
+                    в любых вопросах
+                </h1>
+
+                <p class="welcome-subtitle">
+                    Не стесняйся, начни тут!
+                </p>
+
+            </div>
+
+            <!-- ПОДСКАЗКА И СТРЕЛКА -->
+            <div class="welcome-hint">
+
+                <p class="welcome-hint-text">
+                    Напиши свой вопрос здесь,
+                    и магия начнётся!
+                </p>
+
+                <svg
+                    class="welcome-arrow"
+                    viewBox="0 0 115 180"
+                    fill="none"
+                    aria-hidden="true">
+
+                    <path
+                        d="
+                            M25 8
+                            C21 41 35 65 60 80
+                            C77 89 97 78 91 65
+                            C86 53 68 60 67 79
+                            C65 100 88 112 82 133
+                            C79 146 69 153 60 165
+                            M60 165 L53 145
+                            M60 165 L80 155
+                        "
+                        stroke="currentColor"
+                        stroke-width="3"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    />
+
+                </svg>
+
+            </div>
+
+        </section>
+
+        <!-- ОБЛАСТЬ ДИАЛОГА -->
+        <section
+            class="chat-view"
+            id="chatView"
+            aria-label="Диалог"
+            hidden>
+
+            <div
+                class="messages"
+                id="messages"
+                role="log"
+                aria-live="polite">
+            </div>
+
+        </section>
+
+        <!-- ПОЛЕ ВВОДА -->
+        <div class="composer-container">
+
+            <form class="composer" id="chatForm">
+
+                <textarea
+                    id="messageInput"
+                    rows="1"
+                    maxlength="2000"
+                    placeholder="Спроси меня о чём-нибудь..."
+                    aria-label="Введите сообщение"
+                    required
+                ></textarea>
+
+                <button
+                    type="submit"
+                    class="send-button"
+                    id="sendButton"
+                    aria-label="Отправить сообщение">
+
+                    <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round">
+
+                        <path
+                            d="M5 12h14m-6-6 6 6-6 6"
+                        />
+
+                    </svg>
+
+                </button>
+
+            </form>
+
+            <div class="input-hint">
+                Enter для отправки, Shift + Enter для новой строки
+            </div>
+
+        </div>
+
+    </main>
+
+</div>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>
