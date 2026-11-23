@@ -1,0 +1,30 @@
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Virtual environment
+.venv/
+venv/
+
+# PyCharm
+.idea/
+
+# Runtime databases
+data/activity.db
+data/requests.db
+data/*.sqbpro
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.token
+secrets.json
+
+# Temporary files
+*.log
+*.tmp
+*.db-wal
+*.db-shm
+*.db-journal
