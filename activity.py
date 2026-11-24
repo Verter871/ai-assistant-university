@@ -1,13 +1,20 @@
 
+import hashlib
+import json
 import sqlite3
+
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
+
 ACTIVITY_DB = DATA_DIR / "activity.db"
 REQUESTS_DB = DATA_DIR / "requests.db"
+
+FIRST_HASH = "0" * 64
+
 
 STATUSES = {
     "answered",
@@ -21,46 +28,224 @@ STATUSES = {
     "processed"
 }
 
+ALLOWED_CATEGORIES = {
+    "schedule",
+    "teachers",
+    "navigation",
+    "library",
+    "grades",
+    "contacts",
+    "regulations",
+    "exams",
+    "scholarships",
+    "education",
+    "other"
+}
+
+ALLOWED_ACTIONS = {
+    "get_group_schedule",
+    "get_teacher_schedule",
+    "get_buildings",
+    "find_classroom",
+    "find_teacher",
+    "find_department",
+    "get_exam_schedule",
+    "question",
+    "complaint",
+    "human",
+    "request",
+    "followup",
+    "unknown"
+}
+
+
+# ==========================================
+# ВЫЧИСЛЕНИЕ ХЕША
+# ==========================================
+
+def calculate_hash(
+    event_id,
+    created_at,
+    category,
+    action,
+    status,
+    confidence,
+    duration_ms,
+    prev_hash
+):
+    data = [
+        event_id,
+        created_at,
+        category,
+        action,
+        status,
+        confidence,
+        duration_ms,
+        prev_hash
+    ]
+
+    text = json.dumps(
+        data,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        allow_nan=False
+    )
+
+    return hashlib.sha256(
+        text.encode("utf-8")
+    ).hexdigest()
+
+
+# ==========================================
+# СОЕДИНЕНИЕ С БАЗОЙ
+# ==========================================
+
+def open_activity_db():
+    DATA_DIR.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    conn = sqlite3.connect(
+        ACTIVITY_DB,
+        timeout=10
+    )
+
+    conn.row_factory = sqlite3.Row
+    conn.execute(
+        "PRAGMA busy_timeout = 10000"
+    )
+
+    return conn
+
+
+# ==========================================
+# ПОДГОТОВКА ТАБЛИЦЫ
+# ==========================================
 
 def init_activity_db():
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    with closing(open_activity_db()) as conn:
+        # Блокируем конкурирующую запись на время
+        # обновления схемы и переноса старых событий.
+        conn.execute("BEGIN IMMEDIATE")
 
-    with closing(sqlite3.connect(ACTIVITY_DB)) as conn:
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS events (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                created_at TEXT NOT NULL,
-                category TEXT NOT NULL,
-                action TEXT NOT NULL,
-                status TEXT NOT NULL,
-                confidence REAL,
-                duration_ms REAL
-            )
-        """)
+        with conn:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    confidence REAL,
+                    duration_ms REAL,
+                    prev_hash TEXT,
+                    hash TEXT
+                )
+            """)
 
-        # Обновление старой таблицы без удаления событий
-        columns = {
-            row[1]
-            for row in conn.execute("PRAGMA table_info(events)")
-        }
+            columns = {
+                row["name"]
+                for row in conn.execute(
+                    "PRAGMA table_info(events)"
+                )
+            }
 
-        if "confidence" not in columns:
-            conn.execute(
-                "ALTER TABLE events ADD COLUMN confidence REAL"
-            )
+            if "confidence" not in columns:
+                conn.execute("""
+                    ALTER TABLE events
+                    ADD COLUMN confidence REAL
+                """)
 
-        if "duration_ms" not in columns:
-            conn.execute(
-                "ALTER TABLE events ADD COLUMN duration_ms REAL"
-            )
+            if "duration_ms" not in columns:
+                conn.execute("""
+                    ALTER TABLE events
+                    ADD COLUMN duration_ms REAL
+                """)
 
-        conn.execute("""
-            CREATE INDEX IF NOT EXISTS idx_events_date
-            ON events(created_at)
-        """)
+            if "prev_hash" not in columns:
+                conn.execute("""
+                    ALTER TABLE events
+                    ADD COLUMN prev_hash TEXT
+                """)
 
-        conn.commit()
+            if "hash" not in columns:
+                conn.execute("""
+                    ALTER TABLE events
+                    ADD COLUMN hash TEXT
+                """)
 
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_events_date
+                ON events(created_at)
+            """)
+
+            total = conn.execute("""
+                SELECT COUNT(*)
+                FROM events
+            """).fetchone()[0]
+
+            without_hash = conn.execute("""
+                SELECT COUNT(*)
+                FROM events
+                WHERE prev_hash IS NULL
+                   OR hash IS NULL
+            """).fetchone()[0]
+
+            # Если все старые записи ещё без хешей,
+            # создаём для них начальную цепочку.
+            if total > 0 and without_hash == total:
+                rows = conn.execute("""
+                    SELECT
+                        id,
+                        created_at,
+                        category,
+                        action,
+                        status,
+                        confidence,
+                        duration_ms
+                    FROM events
+                    ORDER BY id
+                """).fetchall()
+
+                prev_hash = FIRST_HASH
+
+                for row in rows:
+                    current_hash = calculate_hash(
+                        row["id"],
+                        row["created_at"],
+                        row["category"],
+                        row["action"],
+                        row["status"],
+                        row["confidence"],
+                        row["duration_ms"],
+                        prev_hash
+                    )
+
+                    conn.execute("""
+                        UPDATE events
+                        SET prev_hash = ?, hash = ?
+                        WHERE id = ?
+                    """, (
+                        prev_hash,
+                        current_hash,
+                        row["id"]
+                    ))
+
+                    prev_hash = current_hash
+
+            elif without_hash > 0:
+                # Уже существующую цепочку нельзя
+                # автоматически исправлять.
+                raise RuntimeError(
+                    "В журнале есть записи без хешей. "
+                    "Проверьте целостность базы."
+                )
+
+
+# ==========================================
+# РЕГИСТРАЦИЯ СОБЫТИЯ
+# ==========================================
 
 def log_event(
     category,
@@ -70,44 +255,29 @@ def log_event(
     duration_ms=None
 ):
     if status not in STATUSES:
-        raise ValueError("Неизвестный статус события")
+        raise ValueError(
+            "Неизвестный статус события"
+        )
 
-    # Не допускаем записи произвольного текста пользователя
-    allowed_categories = {
-        "schedule", "teachers", "navigation",
-        "library", "grades", "contacts",
-        "regulations", "exams", "scholarships",
-        "education", "other"
-    }
-
-    allowed_actions = {
-        "get_group_schedule",
-        "get_teacher_schedule",
-        "get_buildings",
-        "find_classroom",
-        "find_teacher",
-        "find_department",
-        "get_exam_schedule",
-        "question",
-        "complaint",
-        "human",
-        "request",
-        "followup",
-        "unknown"
-    }
-
-    if category not in allowed_categories:
+    # Не сохраняем текст сообщения пользователя.
+    if category not in ALLOWED_CATEGORIES:
         category = "other"
 
-    if action not in allowed_actions:
+    if action not in ALLOWED_ACTIONS:
         action = "question"
 
     if confidence is not None:
         confidence = float(confidence)
-        confidence = max(0.0, min(1.0, confidence))
+        confidence = max(
+            0.0,
+            min(1.0, confidence)
+        )
 
     if duration_ms is not None:
-        duration_ms = max(0.0, float(duration_ms))
+        duration_ms = max(
+            0.0,
+            float(duration_ms)
+        )
 
     init_activity_db()
 
@@ -115,28 +285,88 @@ def log_event(
         timezone.utc
     ).isoformat(timespec="seconds")
 
-    with closing(sqlite3.connect(ACTIVITY_DB)) as conn:
-        conn.execute("""
-            INSERT INTO events (
+    with closing(open_activity_db()) as conn:
+        # Начинаем транзакцию до чтения последнего
+        # хеша, чтобы два запроса не записали
+        # одно и то же предыдущее значение.
+        conn.execute("BEGIN IMMEDIATE")
+
+        with conn:
+            last = conn.execute("""
+                SELECT hash
+                FROM events
+                ORDER BY id DESC
+                LIMIT 1
+            """).fetchone()
+
+            if last is None:
+                prev_hash = FIRST_HASH
+            else:
+                prev_hash = last["hash"]
+
+                if prev_hash is None:
+                    raise RuntimeError(
+                        "Последняя запись не содержит хеш."
+                    )
+
+            # Сначала создаём строку,
+            # чтобы получить настоящий ID.
+            cursor = conn.execute("""
+                INSERT INTO events (
+                    created_at,
+                    category,
+                    action,
+                    status,
+                    confidence,
+                    duration_ms,
+                    prev_hash,
+                    hash
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
                 created_at,
                 category,
                 action,
                 status,
                 confidence,
-                duration_ms
+                duration_ms,
+                prev_hash,
+                None
+            ))
+
+            event_id = cursor.lastrowid
+
+            current_hash = calculate_hash(
+                event_id,
+                created_at,
+                category,
+                action,
+                status,
+                confidence,
+                duration_ms,
+                prev_hash
             )
-            VALUES (?, ?, ?, ?, ?, ?)
-        """, (
-            created_at,
-            category,
-            action,
-            status,
-            confidence,
-            duration_ms
-        ))
 
-        conn.commit()
+            conn.execute("""
+                UPDATE events
+                SET hash = ?
+                WHERE id = ?
+            """, (
+                current_hash,
+                event_id
+            ))
 
+        # При выходе из with conn транзакция
+        # подтверждается целиком.
+        # Если возникнет ошибка, изменения
+        # будут отменены.
+
+    return event_id
+
+
+# ==========================================
+# СТАТИСТИКА СОБЫТИЙ
+# ==========================================
 
 def fetch_statistics():
     init_activity_db()
@@ -146,12 +376,11 @@ def fetch_statistics():
         - timedelta(days=7)
     ).isoformat(timespec="seconds")
 
-    with closing(sqlite3.connect(ACTIVITY_DB)) as conn:
-        conn.row_factory = sqlite3.Row
-
-        total = conn.execute(
-            "SELECT COUNT(*) FROM events"
-        ).fetchone()[0]
+    with closing(open_activity_db()) as conn:
+        total = conn.execute("""
+            SELECT COUNT(*)
+            FROM events
+        """).fetchone()[0]
 
         recent = conn.execute("""
             SELECT COUNT(*)
@@ -195,13 +424,23 @@ def fetch_statistics():
             row["status"]: row["count"]
             for row in status_rows
         },
-        "categories": [dict(row) for row in categories],
-        "actions": [dict(row) for row in actions],
+        "categories": [
+            dict(row)
+            for row in categories
+        ],
+        "actions": [
+            dict(row)
+            for row in actions
+        ],
         "avg_confidence": averages["avg_confidence"],
         "confidence_count": averages["confidence_count"],
         "avg_duration": averages["avg_duration"]
     }
 
+
+# ==========================================
+# СТАТИСТИКА ОБРАЩЕНИЙ
+# ==========================================
 
 def fetch_requests_statistics():
     if not REQUESTS_DB.is_file():
@@ -217,9 +456,10 @@ def fetch_requests_statistics():
     )) as conn:
         conn.row_factory = sqlite3.Row
 
-        total = conn.execute(
-            "SELECT COUNT(*) FROM requests"
-        ).fetchone()[0]
+        total = conn.execute("""
+            SELECT COUNT(*)
+            FROM requests
+        """).fetchone()[0]
 
         pending = conn.execute("""
             SELECT COUNT(*)
@@ -228,7 +468,9 @@ def fetch_requests_statistics():
         """).fetchone()[0]
 
         by_type = conn.execute("""
-            SELECT request_type, COUNT(*) AS count
+            SELECT
+                request_type,
+                COUNT(*) AS count
             FROM requests
             GROUP BY request_type
             ORDER BY count DESC
@@ -237,9 +479,16 @@ def fetch_requests_statistics():
     return {
         "total": total,
         "pending": pending,
-        "by_type": [dict(row) for row in by_type]
+        "by_type": [
+            dict(row)
+            for row in by_type
+        ]
     }
 
+
+# ==========================================
+# АНАЛИТИЧЕСКИЙ ОТЧЁТ
+# ==========================================
 
 def generate_report():
     stats = fetch_statistics()
@@ -269,12 +518,14 @@ def generate_report():
 
     confidence_text = (
         f"{confidence:.3f}"
-        if confidence is not None else "Нет данных"
+        if confidence is not None
+        else "Нет данных"
     )
 
     duration_text = (
         f"{duration:.1f} мс"
-        if duration is not None else "Нет данных"
+        if duration is not None
+        else "Нет данных"
     )
 
     lines = [
