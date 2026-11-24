@@ -1,0 +1,732 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1"
+    >
+    <title>Чаты | Magic University Admin</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: "Segoe UI", Arial, sans-serif;
+            background: #f7f5fb;
+            color: #30263d;
+        }
+
+        button, select, textarea {
+            font: inherit;
+        }
+
+        .topbar {
+            height: 68px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 28px;
+            background: white;
+            border-bottom: 1px solid #e9e2f1;
+        }
+
+        .brand {
+            color: #7447aa;
+            font-weight: 750;
+            font-size: 15px;
+        }
+
+        .back {
+            padding: 10px 15px;
+            border: 1px solid #e6deef;
+            border-radius: 10px;
+            text-decoration: none;
+            color: #7447aa;
+            font-size: 13px;
+        }
+
+        .workspace {
+            display: grid;
+            grid-template-columns: 320px minmax(0, 1fr);
+            height: calc(100vh - 68px);
+        }
+
+        .threads {
+            background: white;
+            border-right: 1px solid #e9e2f1;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+
+        .threads-heading {
+            padding: 24px 20px;
+            border-bottom: 1px solid #eee9f4;
+        }
+
+        h1 {
+            margin: 0 0 7px;
+            font-size: 21px;
+        }
+
+        .subheading {
+            color: #897e95;
+            font-size: 12px;
+        }
+
+        .thread-list {
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .thread {
+            display: block;
+            width: 100%;
+            padding: 18px 20px;
+            text-align: left;
+            background: transparent;
+            border: none;
+            border-bottom: 1px solid #f1edf5;
+            cursor: pointer;
+        }
+
+        .thread:hover {
+            background: #faf7fe;
+        }
+
+        .thread.selected {
+            background: #f0e9f9;
+            border-left: 4px solid #7950b5;
+            padding-left: 16px;
+        }
+
+        .thread-title {
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        .thread-preview {
+            margin: 7px 0;
+            font-size: 12px;
+            color: #82768f;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+
+        .thread-status {
+            font-size: 11px;
+            color: #7950b5;
+        }
+
+        .chat {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            min-height: 0;
+        }
+
+        .chat-header {
+            min-height: 91px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+            padding: 18px 26px;
+            background: white;
+            border-bottom: 1px solid #e9e2f1;
+        }
+
+        .chat-title {
+            font-size: 17px;
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
+
+        .chat-subtitle {
+            font-size: 12px;
+            color: #82768f;
+        }
+
+        .status-actions {
+            display: flex;
+            gap: 9px;
+        }
+
+        .action-button {
+            padding: 10px 13px;
+            border: 1px solid #e3dbea;
+            border-radius: 10px;
+            background: white;
+            color: #7950b5;
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        .action-button.primary {
+            background: #7950b5;
+            color: white;
+            border-color: #7950b5;
+        }
+
+        .messages {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 13px;
+            overflow-y: auto;
+            padding: 27px;
+        }
+
+        .bubble {
+            max-width: min(70%, 550px);
+            padding: 13px 16px;
+            border-radius: 14px;
+            font-size: 13px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .bubble.student {
+            align-self: flex-start;
+            background: white;
+            border: 1px solid #e8e1ef;
+        }
+
+        .bubble.admin {
+            align-self: flex-end;
+            background: #7950b5;
+            color: white;
+        }
+
+        .bubble-name {
+            margin-bottom: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            opacity: .75;
+        }
+
+        .bubble-time {
+            margin-top: 7px;
+            font-size: 10px;
+            opacity: .6;
+        }
+
+        .composer {
+            display: flex;
+            align-items: flex-end;
+            gap: 12px;
+            padding: 17px 25px;
+            background: white;
+            border-top: 1px solid #e9e2f1;
+        }
+
+        .composer textarea {
+            flex: 1;
+            resize: vertical;
+            min-height: 47px;
+            max-height: 135px;
+            padding: 13px;
+            border: 1px solid #ded4e9;
+            border-radius: 12px;
+            outline: none;
+            font-size: 13px;
+        }
+
+        .send {
+            padding: 15px 20px;
+            background: #7950b5;
+            color: white;
+            border: none;
+            border-radius: 11px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        .send:disabled,
+        textarea:disabled {
+            opacity: .55;
+            cursor: default;
+        }
+
+        .placeholder {
+            margin: auto;
+            padding: 30px;
+            text-align: center;
+            color: #897d96;
+            line-height: 1.7;
+            font-size: 14px;
+        }
+
+        .notice {
+            display: none;
+            padding: 12px 25px;
+            font-size: 12px;
+            background: #fff0ee;
+            color: #a34646;
+        }
+
+        @media (max-width: 800px) {
+            .workspace {
+                grid-template-columns: 220px minmax(0, 1fr);
+            }
+
+            .topbar {
+                padding: 0 15px;
+            }
+
+            .thread {
+                padding: 14px;
+            }
+
+            .chat-header {
+                flex-direction: column;
+                align-items: flex-start;
+                padding: 15px;
+            }
+
+            .messages {
+                padding: 15px;
+            }
+
+            .bubble {
+                max-width: 90%;
+            }
+
+            .composer {
+                padding: 12px;
+            }
+        }
+
+        @media (max-width: 550px) {
+            .workspace {
+                grid-template-columns: 135px minmax(0, 1fr);
+            }
+
+            .thread-title {
+                font-size: 12px;
+            }
+
+            .brand {
+                font-size: 11px;
+            }
+
+            .back {
+                font-size: 11px;
+            }
+
+            .action-button {
+                padding: 7px;
+                font-size: 10px;
+            }
+
+            .send {
+                padding: 12px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <header class="topbar">
+        <div class="brand">MAGIC UNIVERSITY | ADMIN</div>
+
+        <a class="back" href="/admin/?tab=overview">
+            Вернуться в панель
+        </a>
+    </header>
+
+    <div class="workspace">
+        <aside class="threads">
+            <div class="threads-heading">
+                <h1>Чаты</h1>
+                <div class="subheading" id="thread-count">
+                    Загрузка диалогов...
+                </div>
+            </div>
+
+            <div class="thread-list" id="thread-list"></div>
+        </aside>
+
+        <section class="chat">
+            <div class="chat-header">
+                <div>
+                    <div class="chat-title" id="chat-title">
+                        Выберите диалог
+                    </div>
+
+                    <div class="chat-subtitle" id="chat-subtitle">
+                        Переписка со студентами
+                    </div>
+                </div>
+
+                <div class="status-actions" id="status-actions"></div>
+            </div>
+
+            <div class="notice" id="notice"></div>
+
+            <div class="messages" id="messages">
+                <div class="placeholder">
+                    Выберите обращение слева, чтобы
+                    открыть переписку.
+                </div>
+            </div>
+
+            <form class="composer" id="composer">
+                <textarea
+                    id="message-input"
+                    maxlength="2000"
+                    placeholder="Напишите ответ студенту..."
+                    rows="2"
+                    disabled
+                ></textarea>
+
+                <button class="send" id="send-button" disabled>
+                    Отправить
+                </button>
+            </form>
+        </section>
+    </div>
+
+    <script>
+        const csrfToken = {{ csrf_token | tojson }};
+
+        const threadList = document.getElementById("thread-list");
+        const threadCount = document.getElementById("thread-count");
+        const messagesBox = document.getElementById("messages");
+        const titleBox = document.getElementById("chat-title");
+        const subtitleBox = document.getElementById("chat-subtitle");
+        const actionsBox = document.getElementById("status-actions");
+        const composer = document.getElementById("composer");
+        const input = document.getElementById("message-input");
+        const sendButton = document.getElementById("send-button");
+        const notice = document.getElementById("notice");
+
+        let selectedId = null;
+        let selectedThread = null;
+        let threads = [];
+        let lastSignature = "";
+        let sending = false;
+        let refreshing = false;
+
+        const statusNames = {
+            pending: "Новое",
+            in_progress: "В работе",
+            resolved: "Решено",
+            rejected: "Отклонено"
+        };
+
+        async function api(url, options = {}) {
+            const response = await fetch(url, {
+                credentials: "same-origin",
+                cache: "no-store",
+                ...options
+            });
+
+            if (response.status === 401) {
+                location.href = "/admin/login";
+                throw new Error("Требуется авторизация.");
+            }
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    data.error ||
+                    data.description ||
+                    "Ошибка сервера."
+                );
+            }
+
+            return data;
+        }
+
+        function postJSON(url, data) {
+            return api(url, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRF-Token": csrfToken
+                },
+                body: JSON.stringify(data)
+            });
+        }
+
+        function showError(message) {
+            notice.textContent = message;
+            notice.style.display = "block";
+        }
+
+        function clearError() {
+            notice.textContent = "";
+            notice.style.display = "none";
+        }
+
+        function renderThreads() {
+            threadList.replaceChildren();
+
+            threadCount.textContent =
+                "Всего диалогов: " + threads.length;
+
+            if (!threads.length) {
+                const empty = document.createElement("div");
+                empty.className = "placeholder";
+                empty.textContent = "Пока нет активных обращений.";
+                threadList.appendChild(empty);
+                return;
+            }
+
+            for (const thread of threads) {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "thread";
+
+                if (thread.id === selectedId) {
+                    button.classList.add("selected");
+                }
+
+                const title = document.createElement("div");
+                title.className = "thread-title";
+                title.textContent =
+                    "Обращение №" + thread.id;
+
+                const preview = document.createElement("div");
+                preview.className = "thread-preview";
+                preview.textContent =
+                    thread.description || "Без описания";
+
+                const status = document.createElement("div");
+                status.className = "thread-status";
+                status.textContent =
+                    statusNames[thread.status] || thread.status;
+
+                button.append(title, preview, status);
+
+                button.addEventListener("click", () => {
+                    selectedId = thread.id;
+                    lastSignature = "";
+                    renderThreads();
+                    loadMessages();
+                });
+
+                threadList.appendChild(button);
+            }
+        }
+
+        function makeAction(text, status, primary = false) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className =
+                "action-button" + (primary ? " primary" : "");
+            button.textContent = text;
+
+            button.addEventListener("click", async () => {
+                try {
+                    clearError();
+
+                    await postJSON(
+                        `/admin/api/support/${selectedId}/status`,
+                        { status }
+                    );
+
+                    await refreshAll();
+
+                } catch (error) {
+                    showError(error.message);
+                }
+            });
+
+            return button;
+        }
+
+        function renderHeader() {
+            if (!selectedThread) {
+                return;
+            }
+
+            titleBox.textContent =
+                "Обращение №" + selectedThread.id;
+
+            subtitleBox.textContent =
+                (selectedThread.request_type === "complaint"
+                    ? "Жалоба"
+                    : "Связь с сотрудником") +
+                " | " +
+                (statusNames[selectedThread.status] ||
+                    selectedThread.status);
+
+            actionsBox.replaceChildren();
+
+            const active = [
+                "pending",
+                "in_progress"
+            ].includes(selectedThread.status);
+
+            if (selectedThread.status === "pending") {
+                actionsBox.appendChild(
+                    makeAction("Взять в работу", "in_progress", true)
+                );
+            }
+
+            if (active) {
+                actionsBox.appendChild(
+                    makeAction("Завершить", "resolved")
+                );
+
+                actionsBox.appendChild(
+                    makeAction("Отклонить", "rejected")
+                );
+            }
+
+            input.disabled = !active;
+            sendButton.disabled = !active || sending;
+        }
+
+        function renderMessages(items) {
+            const signature =
+                selectedId + ":" + JSON.stringify(items);
+
+            if (signature === lastSignature) {
+                return;
+            }
+
+            lastSignature = signature;
+
+            messagesBox.replaceChildren();
+
+            if (!items.length) {
+                const empty = document.createElement("div");
+                empty.className = "placeholder";
+                empty.textContent =
+                    "В этом диалоге пока нет сообщений.";
+                messagesBox.appendChild(empty);
+                return;
+            }
+
+            for (const item of items) {
+                const bubble = document.createElement("div");
+                bubble.className =
+                    "bubble " + item.sender;
+
+                const name = document.createElement("div");
+                name.className = "bubble-name";
+                name.textContent =
+                    item.sender === "admin"
+                        ? "Вы"
+                        : "Студент";
+
+                const text = document.createElement("div");
+                text.textContent = item.message;
+
+                const time = document.createElement("div");
+                time.className = "bubble-time";
+                time.textContent =
+                    item.created_at.replace("T", " ").slice(0, 16);
+
+                bubble.append(name, text, time);
+                messagesBox.appendChild(bubble);
+            }
+
+            messagesBox.scrollTop = messagesBox.scrollHeight;
+        }
+
+        async function loadThreads() {
+            const data = await api(
+                "/admin/api/support/threads"
+            );
+
+            threads = data.threads;
+            renderThreads();
+        }
+
+        async function loadMessages() {
+            if (selectedId === null) {
+                return;
+            }
+
+            const id = selectedId;
+
+            const data = await api(
+                `/admin/api/support/${id}/messages`
+            );
+
+            if (selectedId !== id) {
+                return;
+            }
+
+            selectedThread = data.thread;
+            renderHeader();
+            renderMessages(data.messages);
+        }
+
+        async function refreshAll() {
+            if (refreshing) {
+                return;
+            }
+
+            refreshing = true;
+
+            try {
+                await loadThreads();
+
+                if (selectedId !== null) {
+                    await loadMessages();
+                }
+            } catch (error) {
+                showError(error.message);
+            } finally {
+                refreshing = false;
+            }
+        }
+
+        composer.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            if (selectedId === null || sending) {
+                return;
+            }
+
+            const message = input.value.trim();
+
+            if (!message) {
+                return;
+            }
+
+            sending = true;
+            sendButton.disabled = true;
+
+            try {
+                clearError();
+
+                await postJSON(
+                    `/admin/api/support/${selectedId}/reply`,
+                    { message }
+                );
+
+                input.value = "";
+                lastSignature = "";
+
+                await refreshAll();
+
+            } catch (error) {
+                showError(error.message);
+            } finally {
+                sending = false;
+
+                if (selectedThread) {
+                    renderHeader();
+                }
+            }
+        });
+
+        refreshAll();
+        setInterval(refreshAll, 2000);
+    </script>
+</body>
+</html>

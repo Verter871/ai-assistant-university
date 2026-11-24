@@ -1,7 +1,7 @@
 
-import os
 import secrets
 import threading
+
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -10,29 +10,33 @@ from flask import (
     jsonify,
     render_template,
     request,
-    session
+    session,
 )
 
 from agent import Agent
+from auth import setup_auth
+from requests import get_requests
+from support_chat import (
+    attach_request_to_student,
+    get_session_request,
+    support_bp,
+)
 
 
 BASE_DIR = Path(__file__).resolve().parent
+
 load_dotenv(BASE_DIR / ".env")
 
 app = Flask(__name__)
 
 app.config.update(
-    SECRET_KEY=(
-        os.getenv("FLASK_SECRET_KEY")
-        or secrets.token_hex(32)
-    ),
-    SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SAMESITE="Lax",
     MAX_CONTENT_LENGTH=16 * 1024
 )
 
-# Отдельные диалоги для разных браузерных сессий.
-# Пока контекст хранится только в памяти сервера.
+setup_auth(app)
+app.register_blueprint(support_bp)
+
+
 agents = {}
 agents_lock = threading.RLock()
 
@@ -86,18 +90,52 @@ def chat():
 
     if len(message) > 2000:
         return jsonify({
-            "error": "Максимальная длина сообщения: 2000 символов."
+            "error": (
+                "Максимальная длина сообщения: "
+                "2000 символов."
+            )
         }), 400
 
     agent = get_agent()
 
     with agents_lock:
+        # Запоминаем последнее обращение до ответа ИИ.
+        before = get_requests(limit=1)
+        before_id = before[0]["id"] if before else 0
+
         answer = agent.handle(message)
         outcome = agent.last_result or {}
 
+        if outcome.get("status") == "escalated":
+            after = get_requests(limit=1)
+
+            if after:
+                newest = after[0]
+
+                # Связываем только новое обращение,
+                # созданное этим запросом.
+                if (
+                    newest["id"] > before_id
+                    and newest["request_type"]
+                    in {"human", "complaint"}
+                    and newest["description"] == message
+                ):
+                    try:
+                        attach_request_to_student(
+                            newest["id"],
+                            message,
+                        )
+                    except ValueError:
+                        # Само обращение уже зарегистрировано.
+                        # Его можно увидеть в админке.
+                        pass
+
     return jsonify({
         "answer": answer,
-        "status": outcome.get("status", "unknown")
+        "status": outcome.get("status", "unknown"),
+        "support_active": bool(
+            get_session_request()
+        ),
     })
 
 
@@ -118,11 +156,23 @@ if __name__ == "__main__":
     print("=" * 50)
     print("AI ASSISTANT | WEB")
     print("=" * 50)
-    print("Открой http://127.0.0.1:5000")
+
+    print("Студенческий чат:")
+    print("http://127.0.0.1:5000")
+
+    print()
+    print("Административная панель:")
+    print("http://127.0.0.1:5000/admin/")
+
+    print()
+    print("Чаты сотрудников:")
+    print("http://127.0.0.1:5000/admin/support")
+
+    print()
     print("Для остановки нажми Ctrl+C.")
 
     app.run(
-        host="127.0.0.1",
+        host="0.0.0.0",
         port=5000,
         debug=False
     )

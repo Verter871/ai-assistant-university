@@ -409,7 +409,10 @@ class Agent:
 
         if response_type == "escalation":
             try:
-                request_id = register_request(intent)
+                request_id = register_request(
+                    request_type=intent,
+                    description=message
+                )
                 return make_result(
                     f"Обращение №{request_id} зарегистрировано.\n"
                     "Статус: ожидает рассмотрения.\n"

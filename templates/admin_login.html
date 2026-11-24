@@ -1,0 +1,159 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1"
+    >
+    <title>Вход администратора | Magic University</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            font-family: Arial, sans-serif;
+            background: #f5f2fb;
+            color: #292038;
+        }
+
+        .login-card {
+            width: 100%;
+            max-width: 420px;
+            padding: 40px;
+            background: white;
+            border: 1px solid #ebe4f6;
+            border-radius: 22px;
+            box-shadow: 0 16px 45px rgba(60, 30, 100, 0.08);
+        }
+
+        .brand {
+            color: #7040b0;
+            font-size: 14px;
+            font-weight: bold;
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            font-size: 27px;
+            margin: 0 0 10px;
+        }
+
+        .description {
+            color: #82768f;
+            font-size: 14px;
+            line-height: 1.6;
+            margin-bottom: 30px;
+        }
+
+        label {
+            display: block;
+            font-size: 13px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        input {
+            width: 100%;
+            padding: 14px 16px;
+            border: 1px solid #ddd3eb;
+            border-radius: 12px;
+            font-size: 15px;
+            outline: none;
+        }
+
+        input:focus {
+            border-color: #8050c5;
+        }
+
+        button {
+            width: 100%;
+            padding: 14px;
+            margin-top: 18px;
+            border: none;
+            border-radius: 12px;
+            color: white;
+            background: #7844b9;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #6835a7;
+        }
+
+        .error {
+            margin-bottom: 20px;
+            padding: 12px;
+            background: #fff0f0;
+            color: #a22d39;
+            border-radius: 10px;
+            font-size: 13px;
+        }
+
+        .back {
+            display: block;
+            margin-top: 25px;
+            text-align: center;
+            text-decoration: none;
+            color: #786c88;
+            font-size: 13px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="login-card">
+        <div class="brand">MAGIC UNIVERSITY</div>
+
+        <h1>Панель администратора</h1>
+
+        <p class="description">
+            Войдите, чтобы управлять обращениями
+            студентов и работой ассистента.
+        </p>
+
+        {% if error %}
+            <div class="error">{{ error }}</div>
+        {% endif %}
+
+        <form method="POST">
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="{{ csrf_token }}"
+            >
+
+            <label for="password">Пароль администратора</label>
+
+            <input
+                id="password"
+                type="password"
+                name="password"
+                placeholder="Введите пароль"
+                autocomplete="current-password"
+                required
+                autofocus
+            >
+
+            <button type="submit">
+                Войти в систему
+            </button>
+        </form>
+
+        <a class="back" href="/">
+            Вернуться к ассистенту
+        </a>
+    </div>
+</body>
+</html>

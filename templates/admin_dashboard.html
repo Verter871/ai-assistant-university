@@ -1,0 +1,1144 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Административная панель | Magic University</title>
+
+    <style>
+        :root {
+            --background: #f7f5fb;
+            --surface: #ffffff;
+            --sidebar: #2d203d;
+            --accent: #7950ad;
+            --accent-light: #f0e9f9;
+            --text: #30263d;
+            --muted: #83778f;
+            --border: #e9e3f1;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: "Segoe UI", Arial, sans-serif;
+            background: var(--background);
+            color: var(--text);
+        }
+
+        button, select {
+            font: inherit;
+        }
+
+        a {
+            text-decoration: none;
+        }
+
+        .layout {
+            min-height: 100vh;
+            display: flex;
+        }
+
+        .sidebar {
+            width: 250px;
+            flex-shrink: 0;
+            background: var(--sidebar);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            padding: 28px 16px;
+        }
+
+        .brand {
+            padding: 0 12px 34px;
+            font-weight: 750;
+            font-size: 15px;
+            letter-spacing: 0.5px;
+        }
+
+        .brand small {
+            display: block;
+            color: #bba9d1;
+            margin-top: 7px;
+            font-size: 11px;
+            font-weight: normal;
+        }
+
+        .nav {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .nav a {
+            color: #d7cbe5;
+            padding: 13px 15px;
+            border-radius: 11px;
+            font-size: 14px;
+            transition: background 0.15s;
+        }
+
+        .nav a:hover {
+            background: #433052;
+        }
+
+        .nav a.active {
+            background: var(--accent);
+            color: white;
+            font-weight: 600;
+        }
+
+        .sidebar-footer {
+            margin-top: auto;
+            padding-top: 25px;
+        }
+
+        .logout {
+            width: 100%;
+            padding: 13px;
+            border: 1px solid #655575;
+            border-radius: 11px;
+            background: transparent;
+            color: #eee7f5;
+            cursor: pointer;
+        }
+
+        .logout:hover {
+            background: #433052;
+        }
+
+        .main {
+            flex: 1;
+            min-width: 0;
+            padding: 36px 42px;
+        }
+
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 18px;
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            font-size: 29px;
+            margin: 0 0 9px;
+            letter-spacing: -0.5px;
+        }
+
+        h2 {
+            font-size: 18px;
+            margin: 0;
+        }
+
+        .subtitle {
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.6;
+            margin: 0;
+        }
+
+        .top-link {
+            color: var(--accent);
+            background: white;
+            border: 1px solid var(--border);
+            border-radius: 11px;
+            padding: 11px 16px;
+            font-size: 13px;
+            white-space: nowrap;
+        }
+
+        .top-link:hover {
+            background: var(--accent-light);
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 17px;
+            margin-bottom: 25px;
+        }
+
+        .stat-card,
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 17px;
+        }
+
+        .stat-card {
+            padding: 23px;
+        }
+
+        .stat-label {
+            font-size: 13px;
+            color: var(--muted);
+            margin-bottom: 13px;
+        }
+
+        .stat-value {
+            font-size: 30px;
+            font-weight: 750;
+        }
+
+        .panel {
+            padding: 25px;
+            margin-bottom: 22px;
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 22px;
+        }
+
+        .section-link {
+            color: var(--accent);
+            font-size: 13px;
+        }
+
+        .filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 23px;
+        }
+
+        .filter {
+            display: inline-block;
+            padding: 9px 13px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .filter.active {
+            background: var(--accent-light);
+            border-color: #d4bee9;
+            color: #66399e;
+            font-weight: 600;
+        }
+
+        .table-wrap {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 13px;
+        }
+
+        th {
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 600;
+            background: #f9f7fc;
+            padding: 14px 13px;
+            white-space: nowrap;
+        }
+
+        td {
+            border-bottom: 1px solid #f0ecf5;
+            padding: 16px 13px;
+            vertical-align: middle;
+        }
+
+        tr:last-child td {
+            border-bottom: 0;
+        }
+
+        .description {
+            min-width: 180px;
+            max-width: 360px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .muted {
+            color: var(--muted);
+        }
+
+        .badge {
+            display: inline-block;
+            white-space: nowrap;
+            padding: 7px 10px;
+            border-radius: 9px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .pending {
+            background: #f0e8fc;
+            color: #7643ac;
+        }
+
+        .in_progress {
+            background: #fff0d8;
+            color: #9b7024;
+        }
+
+        .resolved {
+            background: #e2f4ea;
+            color: #36845c;
+        }
+
+        .rejected {
+            background: #fbe6e8;
+            color: #a94353;
+        }
+
+        .status-form {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .status-form select {
+            min-width: 120px;
+            border: 1px solid #e4dcec;
+            background: white;
+            border-radius: 9px;
+            padding: 9px;
+            color: var(--text);
+            font-size: 12px;
+        }
+
+        .save-button {
+            border: 0;
+            background: var(--accent);
+            color: white;
+            border-radius: 9px;
+            padding: 10px 12px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        .save-button:hover {
+            background: #684098;
+        }
+
+        .empty {
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.7;
+            padding: 20px 0;
+        }
+
+        .two-columns {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 20px;
+        }
+
+        .metric {
+            display: flex;
+            justify-content: space-between;
+            gap: 15px;
+            padding: 12px 0;
+            border-bottom: 1px solid #f1edf5;
+            font-size: 13px;
+        }
+
+        .metric:last-child {
+            border-bottom: none;
+        }
+
+        .metric-name {
+            color: var(--muted);
+        }
+
+        .metric-value {
+            font-weight: 650;
+        }
+
+        .bar-item {
+            margin-bottom: 19px;
+        }
+
+        .bar-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            margin-bottom: 9px;
+            gap: 12px;
+        }
+
+        .bar-track {
+            height: 9px;
+            background: #f0ebf6;
+            border-radius: 20px;
+            overflow: hidden;
+        }
+
+        .bar-fill {
+            height: 100%;
+            background: #9063c6;
+            border-radius: 20px;
+        }
+
+        .verification {
+            padding: 17px;
+            border-radius: 12px;
+            margin-bottom: 22px;
+            font-size: 14px;
+            line-height: 1.7;
+        }
+
+        .verification.ok {
+            background: #e9f6ee;
+            color: #26704b;
+        }
+
+        .verification.error {
+            background: #fff0f0;
+            color: #9c3542;
+        }
+
+        .note {
+            padding: 20px;
+            background: #f6f1fc;
+            border-radius: 12px;
+            color: #685a79;
+            line-height: 1.8;
+            font-size: 14px;
+        }
+
+        @media (max-width: 1100px) {
+            .stats {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .main {
+                padding: 28px;
+            }
+        }
+
+        @media (max-width: 760px) {
+            .layout {
+                flex-direction: column;
+            }
+
+            .sidebar {
+                width: 100%;
+                padding: 18px;
+            }
+
+            .brand {
+                padding-bottom: 16px;
+            }
+
+            .nav {
+                flex-direction: row;
+                overflow-x: auto;
+            }
+
+            .nav a {
+                white-space: nowrap;
+            }
+
+            .sidebar-footer {
+                margin-top: 15px;
+            }
+
+            .main {
+                padding: 23px 16px;
+            }
+
+            .page-header {
+                flex-direction: column;
+            }
+
+            .two-columns {
+                grid-template-columns: 1fr;
+            }
+
+            .panel {
+                padding: 18px;
+            }
+        }
+
+        @media (max-width: 430px) {
+            .stats {
+                grid-template-columns: 1fr 1fr;
+                gap: 10px;
+            }
+
+            .stat-card {
+                padding: 17px;
+            }
+
+            .stat-value {
+                font-size: 25px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+<div class="layout">
+
+    <aside class="sidebar">
+        <div class="brand">
+            MAGIC UNIVERSITY
+            <small>ADMIN PANEL</small>
+        </div>
+
+        <nav class="nav">
+            <a
+                href="{{ url_for('admin.dashboard', tab='overview') }}"
+                class="{{ 'active' if tab == 'overview' else '' }}"
+            >
+                Обзор
+            </a>
+
+            <a
+                href="{{ url_for('admin.dashboard', tab='requests') }}"
+                class="{{ 'active' if tab == 'requests' else '' }}"
+            >
+                Обращения
+            </a>
+
+            <a href="{{ url_for('support.admin_support') }}">
+                Чаты
+            </a>
+
+            <a
+                href="{{ url_for('admin.dashboard', tab='analytics') }}"
+                class="{{ 'active' if tab == 'analytics' else '' }}"
+            >
+                Аналитика
+            </a>
+
+            <a
+                href="{{ url_for('admin.dashboard', tab='journal') }}"
+                class="{{ 'active' if tab == 'journal' else '' }}"
+            >
+                Журнал событий
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <form
+                action="{{ url_for('admin.logout') }}"
+                method="POST"
+            >
+                <input
+                    type="hidden"
+                    name="csrf_token"
+                    value="{{ csrf_token }}"
+                >
+
+                <button type="submit" class="logout">
+                    Выйти из аккаунта
+                </button>
+            </form>
+        </div>
+    </aside>
+
+    <main class="main">
+
+        {% if tab == 'overview' %}
+
+            <div class="page-header">
+                <div>
+                    <h1>Обзор системы</h1>
+                    <p class="subtitle">
+                        Общая информация о работе
+                        университетского ассистента.
+                    </p>
+                </div>
+
+                <a class="top-link" href="/">
+                    Открыть студенческий чат
+                </a>
+            </div>
+
+            <div class="stats">
+                <div class="stat-card">
+                    <div class="stat-label">
+                        Всего обращений
+                    </div>
+                    <div class="stat-value">
+                        {{ requests_summary.total }}
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-label">
+                        Новые обращения
+                    </div>
+                    <div class="stat-value">
+                        {{ requests_summary.pending }}
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-label">
+                        В работе
+                    </div>
+                    <div class="stat-value">
+                        {{ requests_summary.in_progress }}
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-label">
+                        Запросы к ИИ
+                    </div>
+                    <div class="stat-value">
+                        {{ statistics.total }}
+                    </div>
+                </div>
+            </div>
+
+            <section class="panel">
+                <div class="panel-header">
+                    <h2>Последние обращения</h2>
+
+                    <a
+                        class="section-link"
+                        href="{{ url_for('admin.dashboard', tab='requests') }}"
+                    >
+                        Смотреть все
+                    </a>
+                </div>
+
+                {% if requests_list %}
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>№</th>
+                                    <th>Тип</th>
+                                    <th>Описание</th>
+                                    <th>Статус</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                            {% for item in requests_list[:5] %}
+                                <tr>
+                                    <td>#{{ item.id }}</td>
+
+                                    <td>
+                                        {{ type_names.get(
+                                            item.request_type,
+                                            item.request_type
+                                        ) }}
+                                    </td>
+
+                                    <td class="description">
+                                        {{ item.description or 'Без описания' }}
+                                    </td>
+
+                                    <td>
+                                        <span class="badge {{ item.status }}">
+                                            {{ status_names.get(
+                                                item.status,
+                                                item.status
+                                            ) }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="empty">
+                        Пока нет зарегистрированных обращений.
+                    </div>
+                {% endif %}
+            </section>
+
+            <div class="two-columns">
+                <section class="panel">
+                    <div class="panel-header">
+                        <h2>Работа ассистента</h2>
+                    </div>
+
+                    <div class="metric">
+                        <span class="metric-name">
+                            Запросы за 7 дней
+                        </span>
+                        <span class="metric-value">
+                            {{ statistics.recent }}
+                        </span>
+                    </div>
+
+                    <div class="metric">
+                        <span class="metric-name">
+                            Ответ найден
+                        </span>
+                        <span class="metric-value">
+                            {{ statistics.statuses.get('answered', 0) }}
+                        </span>
+                    </div>
+
+                    <div class="metric">
+                        <span class="metric-name">
+                            Передано сотруднику
+                        </span>
+                        <span class="metric-value">
+                            {{ statistics.statuses.get('escalated', 0) }}
+                        </span>
+                    </div>
+                </section>
+
+                <section class="panel">
+                    <div class="panel-header">
+                        <h2>Целостность журнала</h2>
+                    </div>
+
+                    <div class="verification {{ 'ok' if chain_ok else 'error' }}">
+                        {% if chain_ok %}
+                            Проверка пройдена.
+                            Проверено записей: {{ chain_count }}.
+                        {% else %}
+                            Обнаружена проблема с журналом.
+                            {{ chain_message }}
+                        {% endif %}
+                    </div>
+
+                    <a
+                        class="section-link"
+                        href="{{ url_for('admin.dashboard', tab='journal') }}"
+                    >
+                        Открыть журнал
+                    </a>
+                </section>
+            </div>
+
+        {% elif tab == 'requests' %}
+
+            <div class="page-header">
+                <div>
+                    <h1>Обращения студентов</h1>
+                    <p class="subtitle">
+                        Просмотр заявок и управление их статусами.
+                    </p>
+                </div>
+            </div>
+
+            <div class="stats">
+                <div class="stat-card">
+                    <div class="stat-label">Всего</div>
+                    <div class="stat-value">
+                        {{ requests_summary.total }}
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-label">Новые</div>
+                    <div class="stat-value">
+                        {{ requests_summary.pending }}
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-label">В работе</div>
+                    <div class="stat-value">
+                        {{ requests_summary.in_progress }}
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-label">Решены</div>
+                    <div class="stat-value">
+                        {{ requests_summary.resolved }}
+                    </div>
+                </div>
+            </div>
+
+            <section class="panel">
+
+                <div class="filters">
+                    {% set filters = [
+                        ('all', 'Все'),
+                        ('pending', 'Новые'),
+                        ('in_progress', 'В работе'),
+                        ('resolved', 'Решённые'),
+                        ('rejected', 'Отклонённые')
+                    ] %}
+
+                    {% for filter_id, filter_name in filters %}
+                        <a
+                            href="{{ url_for(
+                                'admin.dashboard',
+                                tab='requests',
+                                status=filter_id
+                            ) }}"
+                            class="filter {{ 'active' if selected_status == filter_id else '' }}"
+                        >
+                            {{ filter_name }}
+                        </a>
+                    {% endfor %}
+                </div>
+
+                {% if requests_list %}
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>№</th>
+                                    <th>Тип</th>
+                                    <th>Сообщение студента</th>
+                                    <th>Создано</th>
+                                    <th>Статус</th>
+                                    <th>Изменить статус</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                            {% for item in requests_list %}
+                                <tr>
+                                    <td>#{{ item.id }}</td>
+
+                                    <td>
+                                        {{ type_names.get(
+                                            item.request_type,
+                                            item.request_type
+                                        ) }}
+                                    </td>
+
+                                    <td class="description">
+                                        {{ item.description or 'Без описания' }}
+                                    </td>
+
+                                    <td class="muted">
+                                        {{ item.created_at[:16].replace('T', ' ') }}
+                                    </td>
+
+                                    <td>
+                                        <span class="badge {{ item.status }}">
+                                            {{ status_names.get(
+                                                item.status,
+                                                item.status
+                                            ) }}
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        <form
+                                            class="status-form"
+                                            method="POST"
+                                            action="{{ url_for(
+                                                'admin.change_request_status',
+                                                request_id=item.id
+                                            ) }}"
+                                        >
+                                            <input
+                                                type="hidden"
+                                                name="csrf_token"
+                                                value="{{ csrf_token }}"
+                                            >
+
+                                            <select name="status">
+                                                {% for status_id, status_name in status_names.items() %}
+                                                    <option
+                                                        value="{{ status_id }}"
+                                                        {% if item.status == status_id %}
+                                                            selected
+                                                        {% endif %}
+                                                    >
+                                                        {{ status_name }}
+                                                    </option>
+                                                {% endfor %}
+                                            </select>
+
+                                            <button
+                                                class="save-button"
+                                                type="submit"
+                                            >
+                                                Сохранить
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="empty">
+                        Обращений с выбранным статусом нет.
+                    </div>
+                {% endif %}
+            </section>
+
+        {% elif tab == 'chats' %}
+
+            <div class="page-header">
+                <div>
+                    <h1>Чаты со студентами</h1>
+                    <p class="subtitle">
+                        Прямая переписка с пользователями.
+                    </p>
+                </div>
+
+                <a
+                    class="top-link"
+                    href="{{ url_for('support.admin_support') }}"
+                >
+                    Открыть чаты
+                </a>
+            </div>
+
+            <section class="panel">
+                <h2>Переписка с сотрудником</h2>
+
+                <div class="note" style="margin-top: 20px;">
+                    Чаты теперь доступны в отдельном интерфейсе.
+
+                    <p>
+                        Ты можешь просматривать обращения,
+                        отправлять ответы студентам и
+                        завершать переписки.
+                    </p>
+
+                    <a
+                        class="top-link"
+                        href="{{ url_for('support.admin_support') }}"
+                    >
+                        Перейти к переписке
+                    </a>
+                </div>
+            </section>
+
+        {% elif tab == 'analytics' %}
+
+            <div class="page-header">
+                <div>
+                    <h1>Аналитика</h1>
+                    <p class="subtitle">
+                        Статистика обработки запросов ИИ.
+                    </p>
+                </div>
+            </div>
+
+            <div class="stats">
+                <div class="stat-card">
+                    <div class="stat-label">Всего событий</div>
+                    <div class="stat-value">
+                        {{ statistics.total }}
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-label">За 7 дней</div>
+                    <div class="stat-value">
+                        {{ statistics.recent }}
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-label">Ответ найден</div>
+                    <div class="stat-value">
+                        {{ statistics.statuses.get('answered', 0) }}
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-label">Ошибки</div>
+                    <div class="stat-value">
+                        {{ statistics.statuses.get('error', 0) }}
+                    </div>
+                </div>
+            </div>
+
+            <div class="two-columns">
+                <section class="panel">
+                    <div class="panel-header">
+                        <h2>Категории запросов</h2>
+                    </div>
+
+                    {% if statistics.categories %}
+                        {% for item in statistics.categories %}
+                            <div class="bar-item">
+                                <div class="bar-header">
+                                    <span>
+                                        {{ category_names.get(
+                                            item.category,
+                                            item.category
+                                        ) }}
+                                    </span>
+
+                                    <strong>{{ item.count }}</strong>
+                                </div>
+
+                                <div class="bar-track">
+                                    <div
+                                        class="bar-fill"
+                                        style="width: {{ (item.count / statistics.total * 100) | round(1) if statistics.total else 0 }}%;"
+                                    ></div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="empty">Нет данных.</div>
+                    {% endif %}
+                </section>
+
+                <section class="panel">
+                    <div class="panel-header">
+                        <h2>Результаты обработки</h2>
+                    </div>
+
+                    {% for status_id, count in statistics.statuses.items() %}
+                        <div class="metric">
+                            <span class="metric-name">
+                                {{ event_status_names.get(
+                                    status_id,
+                                    status_id
+                                ) }}
+                            </span>
+
+                            <span class="metric-value">
+                                {{ count }}
+                            </span>
+                        </div>
+                    {% else %}
+                        <div class="empty">Нет данных.</div>
+                    {% endfor %}
+                </section>
+            </div>
+
+            <section class="panel">
+                <div class="panel-header">
+                    <h2>Дополнительные показатели</h2>
+                </div>
+
+                <div class="metric">
+                    <span class="metric-name">
+                        Средняя уверенность классификатора
+                    </span>
+
+                    <span class="metric-value">
+                        {% if statistics.avg_confidence is not none %}
+                            {{ "%.3f" | format(statistics.avg_confidence) }}
+                        {% else %}
+                            Нет данных
+                        {% endif %}
+                    </span>
+                </div>
+
+                <div class="metric">
+                    <span class="metric-name">
+                        Среднее время обработки
+                    </span>
+
+                    <span class="metric-value">
+                        {% if statistics.avg_duration is not none %}
+                            {{ "%.1f" | format(statistics.avg_duration) }} мс
+                        {% else %}
+                            Нет данных
+                        {% endif %}
+                    </span>
+                </div>
+            </section>
+
+        {% elif tab == 'journal' %}
+
+            <div class="page-header">
+                <div>
+                    <h1>Журнал событий</h1>
+                    <p class="subtitle">
+                        Последние действия ассистента
+                        и проверка SHA-256-хеш-цепочки.
+                    </p>
+                </div>
+            </div>
+
+            <div class="verification {{ 'ok' if chain_ok else 'error' }}">
+                {% if chain_ok %}
+                    Целостность хеш-цепочки подтверждена.
+                    Проверено записей: {{ chain_count }}.
+                {% else %}
+                    Ошибка проверки целостности:
+                    {{ chain_message }}
+                {% endif %}
+            </div>
+
+            <section class="panel">
+                <div class="panel-header">
+                    <h2>Последние 30 событий</h2>
+                </div>
+
+                {% if recent_events %}
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Дата</th>
+                                    <th>Категория</th>
+                                    <th>Действие</th>
+                                    <th>Результат</th>
+                                    <th>Время</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                            {% for event in recent_events %}
+                                <tr>
+                                    <td>#{{ event.id }}</td>
+
+                                    <td class="muted">
+                                        {{ event.created_at[:16].replace('T', ' ') }}
+                                    </td>
+
+                                    <td>
+                                        {{ category_names.get(
+                                            event.category,
+                                            event.category
+                                        ) }}
+                                    </td>
+
+                                    <td>
+                                        {{ event.action }}
+                                    </td>
+
+                                    <td>
+                                        {{ event_status_names.get(
+                                            event.status,
+                                            event.status
+                                        ) }}
+                                    </td>
+
+                                    <td class="muted">
+                                        {% if event.duration_ms is not none %}
+                                            {{ "%.1f" | format(event.duration_ms) }} мс
+                                        {% else %}
+                                            Нет данных
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="empty">
+                        В журнале пока нет событий.
+                    </div>
+                {% endif %}
+            </section>
+
+        {% endif %}
+
+    </main>
+</div>
+</body>
+</html>
