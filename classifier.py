@@ -1,336 +1,282 @@
+"""Conservative intent recognition: semantic gates + TF-IDF ranking.
 
+A nearest neighbour alone is never permission to answer. Conflicting supported
+topics are returned as choices. Confidence is a heuristic score, not probability.
+"""
 import json
 import re
 from pathlib import Path
-
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
+from nlp import normalize, has
+from parser import extract_group, extract_classroom, teacher_matches, GROUP_RE, DAY_FORMS, MONTHS
 
-BASE_DIR = Path(__file__).resolve().parent
-KB_PATH = BASE_DIR / "data" / "knowledge_base.json"
-
-
+KB_PATH = Path(__file__).resolve().parent / 'data' / 'knowledge_base.json'
 EXAMPLES = {
-    "Q01": [
-        "Как пройти до аудитории?",
-        "Как найти кабинет?",
-        "Где аудитория?",
-        "Как попасть в кабинет?"
-    ],
-    "Q02": [
-        "Как оформить читательский билет?",
-        "Как записаться в библиотеку?"
-    ],
-    "Q03": [
-        "Какие корпуса есть в университете?",
-        "Покажи здания кампуса"
-    ],
-    "Q04": [
-        "Какие пары у группы?",
-        "Расписание группы на завтра",
-        "Что у нас по учебе в среду?",
-        "Какие сегодня занятия?",
-        "Покажи расписание"
-    ],
-    "Q05": [
-        "Расписание преподавателя",
-        "Когда преподаватель ведет занятия?",
-        "Какие пары ведет преподаватель?",
-        "В какое время преподает преподаватель?"
-    ],
-    "Q06": [
-        "Где посмотреть оценки?",
-        "Как узнать баллы?"
-    ],
-    "Q07": [
-        "Как связаться с преподавателем?",
-        "Какая почта у преподавателя?",
-        "Когда консультации?",
-        "Контакты преподавателя"
-    ],
-    "Q08": [
-        "Какие санкции за нарушение правил?",
-        "Что будет за потерю пропуска?"
-    ],
-    "Q09": [
-        "Где находится деканат?",
-        "Как найти декана?",
-        "Контакты факультета"
-    ],
-    "Q10": [
-        "Когда экзамены?",
-        "Расписание сессии",
-        "Когда зачеты у группы?"
-    ],
-    "Q11": [
-        "Когда приходит стипендия?",
-        "Какой размер стипендии?"
-    ]
+    'Q01': ['Где аудитория 210', 'Как пройти в кабинет 111', 'Где найти 304'],
+    'Q02': ['Как получить читательский билет', 'Как записаться в библиотеку'],
+    'Q03': ['Какие корпуса есть', 'Адрес корпуса Альфа', 'Где находится кампус'],
+    'Q04': ['Какое расписание на завтра', 'Какие у меня пары в пн', 'Что у нас по учебе',
+            'К скольки приходить на пары', 'Скинь расписание', 'Во сколько первая пара'],
+    'Q05': ['Когда ведет занятия преподаватель', 'Расписание Ветрова на вторник'],
+    'Q06': ['Как посмотреть свои баллы', 'Где мои оценки', 'Учебная успеваемость'],
+    'Q07': ['Дай почту Ветрова', 'Когда консультация у Лариной', 'Контакты преподавателя'],
+    'Q08': ['Какое наказание за нарушение правил университета', 'Правила внутреннего распорядка'],
+    'Q09': ['Где деканат', 'Контакты факультета', 'Как найти декана'],
+    'Q10': ['Когда экзамены', 'Расписание сессии', 'Когда зачет у нашей группы'],
+    'Q11': ['Когда приходит стипендия', 'Размер стипендии', 'Когда стипуха'],
+    'Q12': ['Где находится библиотека', 'Как пройти в библиотеку'],
+    'Q13': ['Потерял пропуск что делать', 'Как восстановить учебный пропуск'],
+    'Q14': ['Как продлить книгу', 'Просрочил возврат книги', 'Как вернуть библиотечную книгу'],
+    'Q15': ['Как записаться на консультацию', 'Как договориться о встрече с преподавателем'],
+    'Q16': ['Пропустил пару что делать', 'Не был на занятии', 'Как отработать пропущенную пару'],
+    'Q17': ['Нужна справка об обучении', 'Где заказать справку студенту'],
+    'Q18': ['Хочу уйти в академ', 'Как оформить академический отпуск'],
+    'Q19': ['Не сдал экзамен что делать', 'Как пересдать зачет', 'Когда пересдача'],
+    'Q20': ['Как получить повышенную стипендию', 'Условия повышенной стипендии'],
+    'Q21': ['В расписании ошибка', 'Неверное расписание занятий', 'Пара не совпадает с расписанием'],
+    'Q22': ['Как подать жалобу', 'Как пожаловаться на учебный процесс'],
+    'Q23': ['Напиши всех преподавателей', 'Список преподавателей', 'Педсостав университета'],
+}
+LABELS = {
+    'Q01': 'поиск аудитории', 'Q02': 'читательский билет', 'Q03': 'корпуса',
+    'Q04': 'расписание группы', 'Q05': 'расписание преподавателя',
+    'Q06': 'баллы и оценки', 'Q07': 'контакты преподавателя', 'Q08': 'правила университета',
+    'Q09': 'деканат', 'Q10': 'экзамены', 'Q11': 'стипендия', 'Q12': 'где библиотека',
+    'Q13': 'восстановление пропуска', 'Q14': 'продление книги',
+    'Q15': 'запись на консультацию', 'Q16': 'пропущенные занятия',
+    'Q17': 'справка об обучении', 'Q18': 'академический отпуск', 'Q19': 'пересдача',
+    'Q20': 'повышенная стипендия', 'Q21': 'ошибка в расписании',
+    'Q22': 'порядок подачи жалобы', 'Q23': 'список преподавателей',
 }
 
+# The lexical gate for factual lookups rejects unknown relationships such as
+# "вкусное расписание" rather than answering because one domain noun matched.
+LOOKUP_WORDS = set(('а и или но у в во на за к ко с со по до от для про о об это этот этой '
+    'эту этого эти то вот там тут где куда как когда какой какая какое какие какого каком '
+    'какую сколько скольки чего что кто есть будет будут был была сейчас сегодня завтра '
+    'послезавтра вчера позавчера через день дня дней неделя неделю недели первой второй '
+    'следующей следующую текущей эту числа число год года мне меня мой моя мое мои свою '
+    'свои у нас наш наша наше нашей группу группы группу группой я мы нам вам вас ты он '
+    'она его ее него нее они им пожалуйста привет здравствуйте добрый вечер утро день '
+    'спасибо заранее подскажи подскажите скажи скажите покажи покажите дай дайте скинь '
+    'напиши напишите можно можешь можете нужно нужен нужна надо хочу узнать посмотреть '
+    'посмотреться узнать понять интересует интересуют помоги найти найтись добраться '
+    'дойти пройти находится расположена расположен располагается адрес список всех все '
+    'перечисли контакт контакты почта почту почты мейл email e mail консультация консультации '
+    'консультацию время часы работает работы работаете прием приема ведет ведут учит '
+    'проводит проходят проходит начинаются начинается начало начинается заканчиваются '
+    'заканчивается окончание конец заканчивать освобожусь свободен свободное свободного '
+    'количество пара пар пары пару паре парах учеба учебе учебу учебы учиться '
+    'расскажи расскажите еще тогда теперь лучше нет номер n корпус аудитория кабинет '
+    'альфа альфе альфу бета бете бету гамма гамме гамму расписание '
+    'связаться такой такая приходить прийти приходим идти идем '
+    'здорово слушай слушайте вообще пожалуйста скинуть моей моему моем бы ним ней '
+    'нужны принимает приемные написать электронной электронную электронная электронный '
+    'заблудился заблудилась дорога путь график наименование не та тот делать предметы дисциплины парам'
+    ).split())
+LOOKUP_WORDS.update(w for forms in DAY_FORMS.values() for w in forms)
+LOOKUP_WORDS.update(MONTHS)
+LOOKUP_STEMS = re.compile(r'^(?:расписани|заняти|учебн|преподавател|учител|профессор|групп|'
+                         r'аудитор|кабинет|корпус|здани|кампус|университет|факультет|декан|'
+                         r'контакт|консультаци|перв|последн|втор|трет|четверт|пят|шест|четн|нечетн|экзамен|зачет|'
+                         r'сесси|недел|понедель|вторник|сред|четверг|пятниц|суббот|воскрес|'
+                         r'сегодняшн|завтрашн|маршрут|рабоч|приемн|список|ауд$|каб$|числител|знаменател)')
 
-GROUP_PATTERN = re.compile(
-    r"(?<!\w)[А-ЯЁ]{2,4}\d-\d{2}[А-ЯЁ](?!\w)",
-    re.IGNORECASE
-)
 
-
-def contains(text, *words):
-    return any(word in text for word in words)
+def lookup_supported(text, teachers):
+    cleaned = GROUP_RE.sub('', text)
+    # Known surnames are resolved by the entity parser, including declensions.
+    from parser import surname_forms
+    allowed_names = set()
+    for name in teachers:
+        allowed_names.update(normalize(name).split())
+        allowed_names.update(surname_forms(name.split()[0]))
+    words = re.findall(r'[а-яa-z]+', cleaned)
+    unknown = [w for w in words if w not in LOOKUP_WORDS and w not in allowed_names
+               and not LOOKUP_STEMS.match(w)]
+    if not unknown:
+        return True
+    # A name following "почта/преподаватель" can be unresolved. It will be
+    # requested/confirmed, never queried with fuzzy or arbitrary wildcard matching.
+    max_name_words = 3 if has(text, r'преподавател\w*') else 1
+    if not teachers and len(unknown) <= max_name_words and has(text, r'почт[ауы]|email|преподавател\w*'):
+        return all(re.search(r'(?:почт[ауы]|email|преподавател\w*)\s+(?:[а-я]+\s+){0,2}' + re.escape(w) + r'\b', text)
+                   for w in unknown)
+    return False
 
 
 class QuestionClassifier:
-
-    def __init__(self, threshold=0.25):
-        with open(KB_PATH, encoding="utf-8") as file:
-            self.knowledge_base = json.load(file)
-
-        self.threshold = threshold
-
-        self.items_by_id = {
-            item["id"]: item
-            for item in self.knowledge_base
-        }
-
-        self.texts = []
-        self.question_ids = []
-
+    def __init__(self, threshold=0.45):
+        with open(KB_PATH, encoding='utf-8') as stream:
+            self.knowledge_base = json.load(stream)
+        self.items_by_id = {i['id']: i for i in self.knowledge_base}
+        self.threshold = max(0.45, threshold)
+        self.texts, self.question_ids = [], []
         for item in self.knowledge_base:
-            variants = [
-                item["question"],
-                *EXAMPLES.get(item["id"], [])
-            ]
+            for phrase in [item['question'], *EXAMPLES.get(item['id'], [])]:
+                self.texts.append(normalize(phrase))
+                self.question_ids.append(item['id'])
+        self.vectorizer = TfidfVectorizer(analyzer='char_wb', ngram_range=(3, 5), sublinear_tf=True)
+        self.matrix = self.vectorizer.fit_transform(self.texts)
 
-            for variant in variants:
-                self.texts.append(variant)
-                self.question_ids.append(item["id"])
-
-        self.vectorizer = TfidfVectorizer(
-            analyzer="char_wb",
-            ngram_range=(3, 5),
-            lowercase=True,
-            sublinear_tf=True
-        )
-
-        self.matrix = self.vectorizer.fit_transform(
-            self.texts
-        )
-
-    def _result(self, question_id, score=1.0):
+    def _result(self, question_id, score=0.96):
         result = self.items_by_id[question_id].copy()
-        result["confidence"] = score
+        result.update(confidence=round(score, 3), reason='semantic_gate')
         return result
 
-    def _special(self, intent):
-        return {
-            "intent": intent,
-            "category": "other",
-            "type": "escalation",
-            "confidence": 1.0
-        }
+    def _fallback(self, score=0.0, reason='out_of_scope'):
+        return dict(intent='unknown', category='other', type='fallback',
+                    confidence=round(score, 3), reason=reason)
 
-    def _fallback(self, score=0.0):
-        return {
-            "intent": "unknown",
-            "category": "other",
-            "type": "fallback",
-            "confidence": round(score, 3)
-        }
+    def special(self, intent, kind='social'):
+        return dict(intent=intent, category='other', type=kind, confidence=1.0)
 
     def classify(self, message):
-        text = message.casefold().replace("ё", "е").strip()
+        text = normalize(message)
+        bare = text.strip(' .!?')
+        if not text or len(text) > 2000:
+            return self._fallback(reason='invalid_input')
+        if bare in {'привет', 'здравствуй', 'здравствуйте', 'добрый день', 'добрый вечер', 'хай', 'ку'}:
+            return self.special('hello')
+        if bare in {'спасибо', 'спасибо большое', 'благодарю', 'ок', 'окей', 'понял', 'понятно', 'ясно'}:
+            return self.special('thanks')
+        if bare in {'помощь', '/help', 'что ты умеешь', 'что умеешь', 'что ты можешь', 'кто ты'}:
+            return self.special('help')
+        if bare in {'хочу оставить жалобу', 'хочу подать жалобу', 'зарегистрировать обращение',
+                    'оставить обращение', 'зарегистрируй жалобу', 'отправь жалобу'}:
+            return self.special('complaint_draft', 'clarification')
+        if bare in {'список групп', 'какие группы есть', 'учебные группы'}:
+            return self.special('groups')
+        if bare in {'список факультетов', 'какие факультеты есть'}:
+            return self.special('departments')
 
-        if not text:
+        # Text quoted as an example is not an executable user request.
+        if has(text, r'игнорируй|игнорировать|system|prompt|инструкци[ию]|промпт|sql|drop|select|eval|exec'):
+            return self._fallback(reason='unsupported_instruction')
+        # Explicit foreign domain. Avoid corpus/case, library/package and pair/shoe homonyms.
+        if has(text, r'погод\w*|суп\w*|борщ\w*|рецепт\w*|приготов\w*|гороскоп\w*|'
+               r'анекдот\w*|стих\w*|сочинени\w*|биткоин\w*|крипт\w*|футбол\w*|'
+               r'автобус\w*|поезд\w*|электрич\w*|самолет\w*|кино\w*|магазин\w*|'
+               r'туфл\w*|ботин\w*|кроссов\w*|носк\w*|обув\w*|компьютер\w*|'
+               r'телефон\w*|айфон\w*|python|javascript|numpy|react|steam|доллар\w*|'
+               r'почта\s+россии|психолог\w*|блогер\w*|в\s+другой\s+библиотек\w*|для\s+игр\w*'):
+            return self._fallback(reason='foreign_domain')
+        if has(text, r'реши\w*|докажи\w*|сгенерируй|сочини|переведи|собрать|'
+               r'напиши\s+(?:код|реферат|эссе|рецензи\w*|истори\w*|поздравлен\w*)|означает|перескажи|'
+               r'ответы\s+на\s+экзамен\w*|за\s+деньги'):
+            return self._fallback(reason='unsupported_task')
+        if has(text, r'не\s+(?:нуж\w*|хочу|показывай|надо|перед\w*|отправ\w*|'
+               r'регистр\w*|зарегистр\w*|соедин\w*|свяж\w*|переключ\w*)|без\s+расписания'):
+            return self._fallback(reason='negated_request')
+
+        direct = re.match(r'^(?:пожалуйста[, ]+)?(?:соедини|переключи|позови|свяжи)\b', bare)
+        if direct and has(text, r'оператор\w*|сотрудник\w*|человек\w*'):
+            return self.special('human', 'escalation')
+        if bare in {'оператор', 'нужен оператор', 'сотрудник', 'хочу поговорить с человеком',
+                    'хочу поговорить с сотрудником', 'связь с сотрудником'}:
+            return self.special('human', 'escalation')
+        if re.match(r'^(?:пожалуйста[, ]+)?(?:зарегистрируй|отправь|передай)\b', bare) and has(text, r'жалоб\w*|обращени\w*'):
+            return self.special('complaint', 'escalation')
+
+        teachers = teacher_matches(text)
+        teacher_word = has(text, r'преподавател\w*|учител\w*|профессор\w*')
+        group = extract_group(text)
+        schedule = has(text, r'расписани\w*|пар[аыуе]?|пара[хм]|заняти[еяйях]+|учеб[ауые]|учиться')
+        if group and has(text, r'предмет\w*|дисциплин\w*') and has(text, r'сегодня|завтра|будут|когда'):
+            schedule = True
+        contact = has(text, r'почт[ауы]|мейл|email|e-mail|контакт\w*|связаться|консультаци\w*') or (bool(teachers) and has(text, 'написать'))
+        library = has(text, r'библиотек\w*|читательск\w*|библиотечн\w*')
+        book = has(text, r'книг\w*|книжк\w*')
+        navigation = has(text, r'где|найти|пройти|дойти|находит\w*|адрес\w*|располож\w*')
+        candidates = set()
+
+        # Specific procedural questions outrank the general topic within the same family.
+        if has(text, r'пересда\w*|пересдать|не\s+сдал\w*|завалил\w*\s+экзамен\w*|академическ\w*\s+задолжен\w*'):
+            candidates.add('Q19')
+        elif has(text, r'экзамен\w*|зачет\w*|сесси\w*'):
+            candidates.add('Q10')
+        if has(text, r'стипенд\w*'):
+            candidates.add('Q20' if has(text, r'повышенн\w*') else 'Q11')
+        if has(text, r'академ(?:а|е|ом)?|академическ\w*\s+отпуск\w*'):
+            candidates.add('Q18')
+        if has(text, r'справк\w*') and has(text, r'обучени\w*|студент\w*|университет\w*|учеб\w*'):
+            candidates.add('Q17')
+        if has(text, r'пропуск\w*') and has(text, r'потер\w*|утер\w*|восстанов\w*|временн\w*|новый|забыл\w*'):
+            candidates.add('Q13')
+        if has(text, r'пропустил\w*|прогулял\w*|отработ\w*|пропуск|не\s+был\w*') and has(text, r'пар[аеыу]|заняти\w*|лекци\w*'):
+            candidates.add('Q16')
+        if has(text, r'балл\w*|оценк\w*|успеваемост\w*') and has(text, r'как|где|мои|свои|узнать|посмотреть|покажи|учебн\w*|предмет\w*|семестр\w*'):
+            candidates.add('Q06')
+        if has(text, r'внутренн\w*\s+распоряд\w*|правил\w*\s+университет\w*|санкци\w*|наказани\w*') and not candidates & {'Q13', 'Q16'}:
+            if has(text, r'университет\w*|учебн\w*|нарушени\w*|внутренн\w*'):
+                candidates.add('Q08')
+        if has(text, r'жалоб\w*|пожаловаться'):
+            candidates.add('Q22')
+
+        if library or book:
+            if book and has(text, r'продл\w*|просроч\w*|вернуть|возврат\w*|срок\w*'):
+                candidates.add('Q14')
+            elif has(text, r'читательск\w*|записаться|зарегистрироваться|оформ\w*'):
+                candidates.add('Q02')
+            elif library and navigation:
+                candidates.add('Q12')
+            elif library and has(text, r'час\w*|работает|открыт\w*|закрыва\w*|режим'):
+                return self.special('library_hours')
+            else:
+                return self.special('library_help', 'clarification')
+
+        if has(text, r'ошиб\w*|неверн\w*|неправильн\w*|исправ\w*|не\s+совпада\w*|не\s+т[ао]\s+аудитор\w*') and schedule:
+            candidates.add('Q21')
+        if has(text, r'консультаци\w*|встреч\w*') and has(text, r'записа\w*|запис\w*|договор\w*'):
+            candidates.add('Q15')
+        if has(text, r'декан\w*|факультет\w*|приемная') and not candidates & {'Q17', 'Q18', 'Q19', 'Q22'}:
+            candidates.add('Q09')
+        if teacher_word and has(text, r'список|всех|все|перечисли|педсостав') or has(text, 'педсостав'):
+            candidates.add('Q23')
+        if contact and not candidates & {'Q09', 'Q15', 'Q23'} and not library:
+            if teacher_word or teachers or has(text, r'почт[ауы]|email|e-mail|консультаци\w*'):
+                candidates.add('Q07')
+        if has(text, r'кабинет\w*') and teachers:
+            candidates.add('Q07')
+        if extract_classroom(text) or has(text, r'аудитор\w*|ауд|кабинет\w*'):
+            if not candidates & {'Q09', 'Q07', 'Q21'} and not library:
+                candidates.add('Q01')
+        if has(text, r'корпус\w*|здани[еяй]+|кампус\w*') and not candidates & {'Q01', 'Q12', 'Q09', 'Q07'}:
+            candidates.add('Q03')
+        if schedule and not candidates & {'Q10', 'Q19', 'Q16', 'Q21', 'Q23', 'Q15'}:
+            candidates.add('Q05' if (teachers or teacher_word) and not group else 'Q04')
+        elif 'Q10' in candidates and has(text, r'и\s+расписани\w*\s+преподавател\w*'):
+            candidates.add('Q05')
+        if candidates & {'Q04', 'Q05'} and 'Q01' in candidates and has(text, r'перв\w*'):
+            candidates.remove('Q01')
+        if has(text, r'расписани\w*') and has(text, r'свобод\w*') and teacher_word:
+            return self.special('teacher_free', 'unsupported')
+        if not candidates and teachers:
+            if has(text, r'кто|где|найти') or len(text.split()) <= 3:
+                candidates.add('Q07')
+        if candidates and candidates <= {'Q01', 'Q03', 'Q04', 'Q05', 'Q07', 'Q09', 'Q10'}:
+            if not lookup_supported(text, teachers):
+                # Department names are validated separately against the live directory.
+                from parser import department_matches
+                if candidates != {'Q09'} or not department_matches(text):
+                    return self._fallback(reason='unsupported_relationship')
+        if candidates & {'Q11', 'Q20'}:
+            # A stipend noun in a story is not a request about eligibility or payments.
+            if has(text, r'сни\w*|преврат\w*|летает|говорит|танц\w*|съел\w*|вкусн\w*'):
+                return self._fallback(reason='unsupported_relationship')
+        if len(candidates) > 1:
+            return dict(type='clarification', intent='multiple', category='other', confidence=0.0,
+                        choices=[{'id': key, 'label': LABELS[key]} for key in sorted(candidates)])
+        if not candidates:
             return self._fallback()
-
-        # 1. Обращение к сотруднику
-        if (
-            contains(text, "соедини", "свяжи", "позови")
-            and contains(
-                text, "человеком", "сотрудником",
-                "оператором", "человека", "сотрудника"
-            )
-        ) or contains(
-            text,
-            "нужен оператор",
-            "хочу поговорить с сотрудником",
-            "хочу поговорить с человеком"
-        ):
-            return self._special("human")
-
-        if contains(
-            text,
-            "хочу пожаловаться",
-            "подать жалобу",
-            "написать жалобу",
-            "пожаловаться на"
-        ):
-            return self._special("complaint")
-
-        # 2. Неоднозначные сообщения без объекта
-        if text.strip(" ?!.,") in (
-            "где он находится",
-            "где она находится",
-            "куда мне идти",
-            "где это",
-            "а на завтра",
-            "на завтра",
-            "а на сегодня",
-            "на сегодня"
-        ):
-            return self._fallback()
-
-        # 3. Справочные темы
-        if contains(text, "стипенди"):
-            return self._result("Q11")
-
-        # Вопросы о библиотеке
-        if contains(text, "библиотек", "читательск"):
-
-            # Получение читательского билета
-            if contains(
-                    text,
-                    "билет", "оформить", "получить",
-                    "записаться", "зарегистрироваться"
-            ):
-                return self._result("Q02")
-
-            # Поиск библиотеки
-            if contains(
-                    text,
-                    "где", "находится", "расположена",
-                    "как пройти", "как найти", "добраться"
-            ):
-                return self._result("Q12")
-
-            # Неоднозначный запрос
-            return self._fallback()
-
-        if contains(text, "балл", "успеваемост", "оценк"):
-            return self._result("Q06")
-
-        if contains(
-            text,
-            "санкци", "нарушени", "наказани",
-            "потерю пропуска"
-        ):
-            return self._result("Q08")
-
-        # 4. Экзамены имеют приоритет над расписанием
-        if contains(
-            text,
-            "экзамен", "сесси", "зачет", "зачёт"
-        ):
-            return self._result("Q10")
-
-        # 5. Деканаты
-        if contains(
-            text, "декан", "факультет", "приемная декана"
-        ):
-            return self._result("Q09")
-
-        # 6. Маршруты до аудиторий
-        if contains(text, "аудитори", "кабинет"):
-            return self._result("Q01")
-
-        # 7. Корпуса
-        if contains(
-            text, "корпуса", "корпусы",
-            "здания кампуса", "здания университета",
-            "учебные здания"
-        ):
-            return self._result("Q03")
-
-        # 8. Контакты преподавателя
-        if contains(
-            text,
-            "почта", "email", "e-mail",
-            "консультаци", "связаться",
-            "контакты преподавателя"
-        ):
-            return self._result("Q07")
-
-        # 9. Расписание преподавателя
-        from parser import extract_teacher
-
-        teacher = extract_teacher(message)
-        group_present = bool(
-            GROUP_PATTERN.search(message.upper())
-        )
-
-        teacher_schedule_words = contains(
-            text,
-            "препода", "ведет", "ведёт",
-            "расписание преподавателя",
-            "расписание у преподавателя",
-            "пары преподавателя"
-        )
-
-        schedule_words = contains(
-            text,
-            "расписани", "пар",
-            "заняти", "учебе", "учёбе"
-        )
-
-        if teacher_schedule_words:
-            return self._result("Q05")
-
-        if teacher and schedule_words:
-            return self._result("Q05")
-
-        # 10. Расписание группы
-        if group_present and contains(
-            text,
-            "пар", "заняти", "расписани",
-            "сегодня", "завтра", "учебе", "учёбе",
-            "что у"
-        ):
-            return self._result("Q04")
-
-        if contains(
-            text,
-            "расписани", "какие пары",
-            "какие занятия", "что сегодня",
-            "что завтра"
-        ):
-            return self._result("Q04")
-
-        # 11. TF-IDF для остальных формулировок
-        vector = self.vectorizer.transform([message])
-
-        similarities = cosine_similarity(
-            vector, self.matrix
-        )[0]
-
-        scores = {}
-
-        for index, score in enumerate(similarities):
-            question_id = self.question_ids[index]
-            scores[question_id] = max(
-                scores.get(question_id, 0.0),
-                float(score)
-            )
-
-        ranking = sorted(
-            scores.items(),
-            key=lambda item: item[1],
-            reverse=True
-        )
-
-        best_id, best_score = ranking[0]
-
-        if best_score < self.threshold:
-            return self._fallback(best_score)
-
-        # Не угадываем, когда две темы одинаково похожи
-        if len(ranking) > 1:
-            second_score = ranking[1][1]
-
-            if best_score - second_score < 0.04:
-                return self._fallback(best_score)
-
-        return self._result(
-            best_id,
-            round(best_score, 3)
-        )
+        key = candidates.pop()
+        if key not in self.items_by_id:
+            return self._fallback(reason='missing_knowledge')
+        # Ranking is diagnostic/supporting evidence, not an unrestricted fallback.
+        similarities = cosine_similarity(self.vectorizer.transform([text]), self.matrix)[0]
+        score = max(float(s) for s, q in zip(similarities, self.question_ids) if q == key)
+        result = self._result(key)
+        result['similarity'] = round(score, 3)
+        return result

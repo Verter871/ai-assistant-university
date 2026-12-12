@@ -1,0 +1,17 @@
+<dialog class="student-profile-dialog" id="studentProfileDialog" aria-labelledby="studentProfileTitle">
+<button class="icon-button student-profile-close" id="studentProfileClose" type="button" aria-label="Закрыть профиль"><svg class="icon"><use href="#i-close"/></svg></button>
+<p class="eyebrow">MAGIC UNIVERSITY</p><h2 id="studentProfileTitle">Мой профиль</h2>
+<p class="profile-description">Данные сохранятся для этого браузера и появятся на твоих карточках.</p>
+<form id="studentProfileForm">
+<fieldset id="studentProfileFields" disabled>
+<div class="student-profile-fields">
+<label class="profile-wide">Имя и фамилия<input name="full_name" id="profileFullName" maxlength="120" autocomplete="name" required></label>
+<label class="profile-wide">Учебная группа<select name="group_name" id="profileGroup" required><option value="">Выбери группу</option></select><small>Для расписания возьмём эту группу, если в сообщении не указана другая.</small></label>
+<label class="profile-wide">Электронная почта<input type="email" name="email" id="profileEmail" maxlength="254" autocomplete="email" placeholder="Необязательно"></label>
+<label>№ студенческого билета<input name="student_id" id="profileStudentId" maxlength="40" autocomplete="off" placeholder="Необязательно"></label>
+<label>№ библиотечной карты<input name="library_id" id="profileLibraryId" maxlength="40" autocomplete="off" placeholder="Необязательно"></label>
+<label class="profile-wide">№ пропуска<input name="pass_id" id="profilePassId" maxlength="40" autocomplete="off" placeholder="Необязательно"></label>
+</div></fieldset>
+<p id="studentProfileStatus" class="student-profile-status" role="status" aria-live="polite"></p>
+<div class="student-profile-actions"><button type="button" class="profile-clear" id="studentProfileClear" disabled>Очистить профиль</button><button type="submit" class="primary-button" id="studentProfileSave" disabled>Сохранить</button></div>
+</form></dialog>

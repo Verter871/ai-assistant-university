@@ -28,3 +28,12 @@ secrets.json
 *.db-wal
 *.db-shm
 *.db-journal
+@'
+
+# Local backups and personal data
+*-backup-*/
+data/student_profiles.db*
+.env
+.venv/
+__pycache__/
+'@ | Add-Content -Path .gitignore -Encoding UTF8

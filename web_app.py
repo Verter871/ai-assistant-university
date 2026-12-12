@@ -13,7 +13,11 @@ from flask import (
     session,
 )
 
+import sqlite3
+
+from database import fetch_all
 from agent import Agent
+from student_profile import setup_student_profiles, current_student_profile
 from auth import setup_auth
 from requests import get_requests
 from support_chat import (
@@ -34,6 +38,7 @@ app.config.update(
 )
 
 setup_auth(app)
+setup_student_profiles(app)
 app.register_blueprint(support_bp)
 
 
@@ -57,7 +62,14 @@ def get_agent():
 
 @app.get("/")
 def index():
-    return render_template("index.html")
+    try:
+        ui_teachers = fetch_all(
+            "SELECT full_name FROM teachers ORDER BY id LIMIT 100"
+        )
+    except (OSError, sqlite3.Error):
+        app.logger.warning("Teacher directory is unavailable")
+        ui_teachers = []
+    return render_template("index.html", ui_teachers=ui_teachers)
 
 
 @app.post("/api/chat")
@@ -103,7 +115,11 @@ def chat():
         before = get_requests(limit=1)
         before_id = before[0]["id"] if before else 0
 
-        answer = agent.handle(message)
+        try:
+            profile_group = current_student_profile().get("group_name") or None
+        except (OSError, sqlite3.Error):
+            profile_group = None
+        answer = agent.handle(message, default_group=profile_group)
         outcome = agent.last_result or {}
 
         if outcome.get("status") == "escalated":
@@ -116,14 +132,15 @@ def chat():
                 # созданное этим запросом.
                 if (
                     newest["id"] > before_id
+                    and newest["id"] == outcome.get("request_id")
                     and newest["request_type"]
                     in {"human", "complaint"}
-                    and newest["description"] == message
+                    and newest["description"] == outcome.get("request_description")
                 ):
                     try:
                         attach_request_to_student(
                             newest["id"],
-                            message,
+                            newest["description"],
                         )
                     except ValueError:
                         # Само обращение уже зарегистрировано.

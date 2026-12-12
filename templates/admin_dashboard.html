@@ -1,530 +1,52 @@
 
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <title>Административная панель | Magic University</title>
 
-    <style>
-        :root {
-            --background: #f7f5fb;
-            --surface: #ffffff;
-            --sidebar: #2d203d;
-            --accent: #7950ad;
-            --accent-light: #f0e9f9;
-            --text: #30263d;
-            --muted: #83778f;
-            --border: #e9e3f1;
-        }
-
-        * {
-            box-sizing: border-box;
-        }
-
-        body {
-            margin: 0;
-            font-family: "Segoe UI", Arial, sans-serif;
-            background: var(--background);
-            color: var(--text);
-        }
-
-        button, select {
-            font: inherit;
-        }
-
-        a {
-            text-decoration: none;
-        }
-
-        .layout {
-            min-height: 100vh;
-            display: flex;
-        }
-
-        .sidebar {
-            width: 250px;
-            flex-shrink: 0;
-            background: var(--sidebar);
-            color: white;
-            display: flex;
-            flex-direction: column;
-            padding: 28px 16px;
-        }
-
-        .brand {
-            padding: 0 12px 34px;
-            font-weight: 750;
-            font-size: 15px;
-            letter-spacing: 0.5px;
-        }
-
-        .brand small {
-            display: block;
-            color: #bba9d1;
-            margin-top: 7px;
-            font-size: 11px;
-            font-weight: normal;
-        }
-
-        .nav {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
-
-        .nav a {
-            color: #d7cbe5;
-            padding: 13px 15px;
-            border-radius: 11px;
-            font-size: 14px;
-            transition: background 0.15s;
-        }
-
-        .nav a:hover {
-            background: #433052;
-        }
-
-        .nav a.active {
-            background: var(--accent);
-            color: white;
-            font-weight: 600;
-        }
-
-        .sidebar-footer {
-            margin-top: auto;
-            padding-top: 25px;
-        }
-
-        .logout {
-            width: 100%;
-            padding: 13px;
-            border: 1px solid #655575;
-            border-radius: 11px;
-            background: transparent;
-            color: #eee7f5;
-            cursor: pointer;
-        }
-
-        .logout:hover {
-            background: #433052;
-        }
-
-        .main {
-            flex: 1;
-            min-width: 0;
-            padding: 36px 42px;
-        }
-
-        .page-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            gap: 18px;
-            margin-bottom: 30px;
-        }
-
-        h1 {
-            font-size: 29px;
-            margin: 0 0 9px;
-            letter-spacing: -0.5px;
-        }
-
-        h2 {
-            font-size: 18px;
-            margin: 0;
-        }
-
-        .subtitle {
-            color: var(--muted);
-            font-size: 14px;
-            line-height: 1.6;
-            margin: 0;
-        }
-
-        .top-link {
-            color: var(--accent);
-            background: white;
-            border: 1px solid var(--border);
-            border-radius: 11px;
-            padding: 11px 16px;
-            font-size: 13px;
-            white-space: nowrap;
-        }
-
-        .top-link:hover {
-            background: var(--accent-light);
-        }
-
-        .stats {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 17px;
-            margin-bottom: 25px;
-        }
-
-        .stat-card,
-        .panel {
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: 17px;
-        }
-
-        .stat-card {
-            padding: 23px;
-        }
-
-        .stat-label {
-            font-size: 13px;
-            color: var(--muted);
-            margin-bottom: 13px;
-        }
-
-        .stat-value {
-            font-size: 30px;
-            font-weight: 750;
-        }
-
-        .panel {
-            padding: 25px;
-            margin-bottom: 22px;
-        }
-
-        .panel-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 15px;
-            margin-bottom: 22px;
-        }
-
-        .section-link {
-            color: var(--accent);
-            font-size: 13px;
-        }
-
-        .filters {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin-bottom: 23px;
-        }
-
-        .filter {
-            display: inline-block;
-            padding: 9px 13px;
-            border: 1px solid var(--border);
-            border-radius: 10px;
-            color: var(--muted);
-            font-size: 12px;
-        }
-
-        .filter.active {
-            background: var(--accent-light);
-            border-color: #d4bee9;
-            color: #66399e;
-            font-weight: 600;
-        }
-
-        .table-wrap {
-            width: 100%;
-            overflow-x: auto;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            text-align: left;
-            font-size: 13px;
-        }
-
-        th {
-            color: var(--muted);
-            font-size: 12px;
-            font-weight: 600;
-            background: #f9f7fc;
-            padding: 14px 13px;
-            white-space: nowrap;
-        }
-
-        td {
-            border-bottom: 1px solid #f0ecf5;
-            padding: 16px 13px;
-            vertical-align: middle;
-        }
-
-        tr:last-child td {
-            border-bottom: 0;
-        }
-
-        .description {
-            min-width: 180px;
-            max-width: 360px;
-            line-height: 1.6;
-            white-space: pre-wrap;
-            overflow-wrap: anywhere;
-        }
-
-        .muted {
-            color: var(--muted);
-        }
-
-        .badge {
-            display: inline-block;
-            white-space: nowrap;
-            padding: 7px 10px;
-            border-radius: 9px;
-            font-size: 12px;
-            font-weight: 600;
-        }
-
-        .pending {
-            background: #f0e8fc;
-            color: #7643ac;
-        }
-
-        .in_progress {
-            background: #fff0d8;
-            color: #9b7024;
-        }
-
-        .resolved {
-            background: #e2f4ea;
-            color: #36845c;
-        }
-
-        .rejected {
-            background: #fbe6e8;
-            color: #a94353;
-        }
-
-        .status-form {
-            display: flex;
-            align-items: center;
-            gap: 7px;
-        }
-
-        .status-form select {
-            min-width: 120px;
-            border: 1px solid #e4dcec;
-            background: white;
-            border-radius: 9px;
-            padding: 9px;
-            color: var(--text);
-            font-size: 12px;
-        }
-
-        .save-button {
-            border: 0;
-            background: var(--accent);
-            color: white;
-            border-radius: 9px;
-            padding: 10px 12px;
-            font-size: 12px;
-            cursor: pointer;
-        }
-
-        .save-button:hover {
-            background: #684098;
-        }
-
-        .empty {
-            color: var(--muted);
-            font-size: 14px;
-            line-height: 1.7;
-            padding: 20px 0;
-        }
-
-        .two-columns {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 20px;
-        }
-
-        .metric {
-            display: flex;
-            justify-content: space-between;
-            gap: 15px;
-            padding: 12px 0;
-            border-bottom: 1px solid #f1edf5;
-            font-size: 13px;
-        }
-
-        .metric:last-child {
-            border-bottom: none;
-        }
-
-        .metric-name {
-            color: var(--muted);
-        }
-
-        .metric-value {
-            font-weight: 650;
-        }
-
-        .bar-item {
-            margin-bottom: 19px;
-        }
-
-        .bar-header {
-            display: flex;
-            justify-content: space-between;
-            font-size: 13px;
-            margin-bottom: 9px;
-            gap: 12px;
-        }
-
-        .bar-track {
-            height: 9px;
-            background: #f0ebf6;
-            border-radius: 20px;
-            overflow: hidden;
-        }
-
-        .bar-fill {
-            height: 100%;
-            background: #9063c6;
-            border-radius: 20px;
-        }
-
-        .verification {
-            padding: 17px;
-            border-radius: 12px;
-            margin-bottom: 22px;
-            font-size: 14px;
-            line-height: 1.7;
-        }
-
-        .verification.ok {
-            background: #e9f6ee;
-            color: #26704b;
-        }
-
-        .verification.error {
-            background: #fff0f0;
-            color: #9c3542;
-        }
-
-        .note {
-            padding: 20px;
-            background: #f6f1fc;
-            border-radius: 12px;
-            color: #685a79;
-            line-height: 1.8;
-            font-size: 14px;
-        }
-
-        @media (max-width: 1100px) {
-            .stats {
-                grid-template-columns: repeat(2, 1fr);
-            }
-
-            .main {
-                padding: 28px;
-            }
-        }
-
-        @media (max-width: 760px) {
-            .layout {
-                flex-direction: column;
-            }
-
-            .sidebar {
-                width: 100%;
-                padding: 18px;
-            }
-
-            .brand {
-                padding-bottom: 16px;
-            }
-
-            .nav {
-                flex-direction: row;
-                overflow-x: auto;
-            }
-
-            .nav a {
-                white-space: nowrap;
-            }
-
-            .sidebar-footer {
-                margin-top: 15px;
-            }
-
-            .main {
-                padding: 23px 16px;
-            }
-
-            .page-header {
-                flex-direction: column;
-            }
-
-            .two-columns {
-                grid-template-columns: 1fr;
-            }
-
-            .panel {
-                padding: 18px;
-            }
-        }
-
-        @media (max-width: 430px) {
-            .stats {
-                grid-template-columns: 1fr 1fr;
-                gap: 10px;
-            }
-
-            .stat-card {
-                padding: 17px;
-            }
-
-            .stat-value {
-                font-size: 25px;
-            }
-        }
-    </style>
+    {% include '_design_head.html' %}
 </head>
 
-<body>
+<body class="admin-page">
+{% include '_design_symbols.html' %}
 <div class="layout">
 
-    <aside class="sidebar">
-        <div class="brand">
-            MAGIC UNIVERSITY
-            <small>ADMIN PANEL</small>
-        </div>
+    <aside class="sidebar" id="appSidebar" aria-label="Меню сотрудника" tabindex="-1">
+        <div class="brand"><span class="brand-mark"><svg class="icon"><use href="#i-spark"/></svg></span><span>MAGIC UNIVERSITY<small>ПАНЕЛЬ СОТРУДНИКА</small></span></div>
 
         <nav class="nav">
             <a
                 href="{{ url_for('admin.dashboard', tab='overview') }}"
                 class="{{ 'active' if tab == 'overview' else '' }}"
-            >
+            ><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>
                 Обзор
             </a>
 
             <a
                 href="{{ url_for('admin.dashboard', tab='requests') }}"
                 class="{{ 'active' if tab == 'requests' else '' }}"
-            >
+            ><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>
                 Обращения
             </a>
 
-            <a href="{{ url_for('support.admin_support') }}">
+            <a href="{{ url_for('support.admin_support') }}"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>
                 Чаты
             </a>
 
             <a
                 href="{{ url_for('admin.dashboard', tab='analytics') }}"
                 class="{{ 'active' if tab == 'analytics' else '' }}"
-            >
+            ><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg>
                 Аналитика
             </a>
 
             <a
                 href="{{ url_for('admin.dashboard', tab='journal') }}"
                 class="{{ 'active' if tab == 'journal' else '' }}"
-            >
+            ><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>
                 Журнал событий
             </a>
         </nav>
@@ -546,8 +68,9 @@
             </form>
         </div>
     </aside>
+<button class="sidebar-scrim" data-close-menu tabindex="-1" aria-label="Закрыть меню" hidden></button>
 
-    <main class="main">
+    <main class="main"><div class="admin-toolbar"><button class="icon-button menu-toggle" type="button" aria-controls="appSidebar" aria-expanded="false" aria-label="Открыть меню" data-menu-toggle><svg class="icon"><use href="#i-menu"/></svg></button><span class="eyebrow">ПРОСТРАНСТВО СОТРУДНИКА</span>{% include '_design_themes.html' %}</div>
 
         {% if tab == 'overview' %}
 
@@ -616,7 +139,7 @@
                 </div>
 
                 {% if requests_list %}
-                    <div class="table-wrap">
+                    <div class="table-wrap" role="region" aria-label="Таблица данных, доступна горизонтальная прокрутка" tabindex="0">
                         <table>
                             <thead>
                                 <tr>
@@ -788,7 +311,7 @@
                 </div>
 
                 {% if requests_list %}
-                    <div class="table-wrap">
+                    <div class="table-wrap" role="region" aria-label="Таблица данных, доступна горизонтальная прокрутка" tabindex="0">
                         <table>
                             <thead>
                                 <tr>
@@ -845,7 +368,7 @@
                                                 value="{{ csrf_token }}"
                                             >
 
-                                            <select name="status">
+                                            <select name="status" aria-label="Новый статус обращения {{ item.id }}">
                                                 {% for status_id, status_name in status_names.items() %}
                                                     <option
                                                         value="{{ status_id }}"
@@ -1077,7 +600,7 @@
                 </div>
 
                 {% if recent_events %}
-                    <div class="table-wrap">
+                    <div class="table-wrap" role="region" aria-label="Таблица данных, доступна горизонтальная прокрутка" tabindex="0">
                         <table>
                             <thead>
                                 <tr>

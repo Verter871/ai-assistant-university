@@ -1,0 +1,8 @@
+<dialog id="profileDialog" class="profile-dialog" aria-labelledby="profileTitle">
+<form method="dialog"><button class="icon-button dialog-close" aria-label="Закрыть"><svg class="icon"><use href="#i-close"/></svg></button></form>
+<div class="profile-monogram" aria-hidden="true"><svg class="icon"><use href="#i-person"/></svg></div>
+<p class="eyebrow">ЛИЧНЫЙ КАБИНЕТ</p><h2 id="profileTitle">Привет, студент!</h2>
+<p class="muted profile-intro">Здесь будет твоя информация и расписание.</p>
+<dl class="profile-data"><div><dt>Имя и фамилия</dt><dd>Не указаны</dd></div><div><dt>Учебная группа</dt><dd>Не выбрана</dd></div><div><dt>Электронная почта</dt><dd>Не указана</dd></div></dl>
+<div class="profile-note">Пока это макет личного кабинета. Вход и сохранение личных данных появятся позже.</div>
+<button type="button" class="primary-button profile-done" data-close-profile>Понятно</button><a class="profile-staff-entry" href="{{ url_for('admin.dashboard') }}">Панель сотрудника</a></dialog>

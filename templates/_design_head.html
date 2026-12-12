@@ -1,0 +1,7 @@
+<meta name="color-scheme" content="dark light">
+<script>
+try { document.documentElement.dataset.theme = localStorage.getItem('magic-theme-ref2') === 'light' ? 'light' : 'dark'; }
+catch { document.documentElement.dataset.theme = 'dark'; }
+</script>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='reference2') }}">
+<script defer src="{{ url_for('static', filename='design.js', v='reference2') }}"></script>

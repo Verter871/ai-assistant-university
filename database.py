@@ -1,5 +1,6 @@
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 DB_PATH = (
@@ -26,7 +27,7 @@ def connect():
 
 def fetch_all(query, params=()):
     """Выполнить SELECT и вернуть список словарей."""
-    with connect() as conn:
+    with closing(connect()) as conn:
         cursor = conn.execute(query, params)
         return [dict(row) for row in cursor.fetchall()]
 
@@ -103,7 +104,7 @@ def get_teacher_schedule(
             group_name,
             classroom
         FROM lessons
-        WHERE teacher_name LIKE ?
+        WHERE teacher_name LIKE ? ESCAPE '\\'
           AND weekday = ?
           AND week_type = ?
         ORDER BY start_time
@@ -111,7 +112,7 @@ def get_teacher_schedule(
 
     return fetch_all(
         query,
-        (f"%{teacher_name.strip()}%", weekday, week_type)
+        (f"%{escape_like(teacher_name.strip())}%", weekday, week_type)
     )
 
 
@@ -172,13 +173,13 @@ def find_teacher(teacher_name):
         FROM teachers AS t
         LEFT JOIN buildings AS b
             ON b.code = 'C'
-        WHERE t.full_name LIKE ?
+        WHERE t.full_name LIKE ? ESCAPE '\\'
         ORDER BY t.full_name
     """
 
     return fetch_all(
         query,
-        (f"%{teacher_name.strip()}%",)
+        (f"%{escape_like(teacher_name.strip())}%",)
     )
 # ========================================
 # ДЕКАНАТЫ И ПОДРАЗДЕЛЕНИЯ
@@ -197,12 +198,12 @@ def find_department(department_name):
         FROM departments AS d
         LEFT JOIN buildings AS b
           ON d.building_id = b.id
-        WHERE d.name LIKE ?
-           OR d.head_name LIKE ?
+        WHERE d.name LIKE ? ESCAPE '\\'
+           OR d.head_name LIKE ? ESCAPE '\\'
         ORDER BY d.name
     """
 
-    term = f"%{department_name.strip()}%"
+    term = f"%{escape_like(department_name.strip())}%"
     return fetch_all(query, (term, term))
 
 
@@ -251,3 +252,8 @@ def execute_action(action, **params):
         )
 
     return ACTIONS[action](**params)
+
+
+def escape_like(value):
+    """Escape SQLite LIKE metacharacters in a literal search term."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

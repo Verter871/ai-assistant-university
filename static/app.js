@@ -55,7 +55,7 @@ function applyTheme(theme) {
     );
 
     try {
-        localStorage.setItem("magic-theme", selected);
+        localStorage.setItem("magic-theme-ref2", selected);
     } catch {
         // Сохраняем оформление до перезагрузки.
     }
@@ -256,6 +256,10 @@ function setMode(mode) {
     }
 
     currentMode = mode;
+    welcome.dataset.mode = mode;
+    const heading = document.getElementById("conversationTitle");
+    if (heading) heading.textContent = mode === "human" ? "Чат с сотрудником университета" : "Чат с Магическим помощником";
+    document.querySelectorAll(".quick-actions").forEach(el => { el.hidden = mode !== "ai"; });
 
     aiModeButton.classList.toggle(
         "active",
@@ -285,13 +289,13 @@ function setMode(mode) {
             "Спроси меня о чём-нибудь...";
 
         welcomeTitle.textContent =
-            "Я - твой магический помощник в любых вопросах";
+            "Давай начнём с твоего вопроса";
 
         welcomeSubtitle.textContent =
-            "Не стесняйся, начни тут!";
+            "Всё, что нужно для учёбы, в одном разговоре.";
 
         welcomeHint.textContent =
-            "Напиши свой вопрос здесь, и магия начнётся!";
+            "Или просто напиши, что тебя интересует.";
 
         setStatus("");
         renderAiHistory();
@@ -314,7 +318,7 @@ function setMode(mode) {
         refreshSupport();
     }
 
-    input.focus();
+    if (!matchMedia("(max-width:760px)").matches) input.focus();
 }
 
 aiModeButton.addEventListener("click", () => {
@@ -537,7 +541,7 @@ async function sendAiMessage(text) {
 
     } finally {
         setLoading(false);
-        input.focus();
+        if (!matchMedia("(max-width:760px)").matches) input.focus();
     }
 }
 
@@ -576,7 +580,7 @@ async function sendSupportMessage(text) {
 
     } finally {
         setLoading(false);
-        input.focus();
+        if (!matchMedia("(max-width:760px)").matches) input.focus();
     }
 }
 
