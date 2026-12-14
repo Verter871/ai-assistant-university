@@ -74,7 +74,7 @@ LOOKUP_WORDS = set(('а и или но у в во на за к ко с со по
     'связаться такой такая приходить прийти приходим идти идем '
     'здорово слушай слушайте вообще пожалуйста скинуть моей моему моем бы ним ней '
     'нужны принимает приемные написать электронной электронную электронная электронный '
-    'заблудился заблудилась дорога путь график наименование не та тот делать предметы дисциплины парам'
+    'попасть туда этаж этаже из вести всего эта этом предмет по счету заблудился заблудилась дорога путь график наименование не та тот делать предметы дисциплины парам'
     ).split())
 LOOKUP_WORDS.update(w for forms in DAY_FORMS.values() for w in forms)
 LOOKUP_WORDS.update(MONTHS)
@@ -147,9 +147,9 @@ class QuestionClassifier:
         if bare in {'хочу оставить жалобу', 'хочу подать жалобу', 'зарегистрировать обращение',
                     'оставить обращение', 'зарегистрируй жалобу', 'отправь жалобу'}:
             return self.special('complaint_draft', 'clarification')
-        if bare in {'список групп', 'какие группы есть', 'учебные группы'}:
+        if bare in {'список групп', 'какие группы есть', 'какие есть группы', 'покажи группы', 'учебные группы'}:
             return self.special('groups')
-        if bare in {'список факультетов', 'какие факультеты есть'}:
+        if bare in {'список факультетов', 'какие факультеты есть', 'какие есть факультеты'}:
             return self.special('departments')
 
         # Text quoted as an example is not an executable user request.
@@ -212,6 +212,8 @@ class QuestionClassifier:
         if has(text, r'внутренн\w*\s+распоряд\w*|правил\w*\s+университет\w*|санкци\w*|наказани\w*') and not candidates & {'Q13', 'Q16'}:
             if has(text, r'университет\w*|учебн\w*|нарушени\w*|внутренн\w*'):
                 candidates.add('Q08')
+        if re.fullmatch(r'хочу пожаловаться(?: на (?:организацию|проведение|отмену) (?:занятий|пар|лекций))?', bare):
+            return self.special('complaint', 'clarification')
         if has(text, r'жалоб\w*|пожаловаться'):
             candidates.add('Q22')
 
@@ -249,7 +251,7 @@ class QuestionClassifier:
             candidates.add('Q05' if (teachers or teacher_word) and not group else 'Q04')
         elif 'Q10' in candidates and has(text, r'и\s+расписани\w*\s+преподавател\w*'):
             candidates.add('Q05')
-        if candidates & {'Q04', 'Q05'} and 'Q01' in candidates and has(text, r'перв\w*'):
+        if candidates & {'Q04', 'Q05'} and 'Q01' in candidates and not extract_classroom(text) and has(text, r'перв\w*|втор\w*|трет\w*|последн\w*|\d+[-я]*'):
             candidates.remove('Q01')
         if has(text, r'расписани\w*') and has(text, r'свобод\w*') and teacher_word:
             return self.special('teacher_free', 'unsupported')

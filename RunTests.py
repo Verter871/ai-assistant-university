@@ -63,7 +63,9 @@ def main():
         return 0
     suite = unittest.TestSuite()
     for path in [package/'tests/test_quality.py', package/'tests/test_student_profile.py',
-                 project/'tests/test_agent.py']:
+                 project/'tests/test_agent.py', package/'tests/test_dialogue.py',
+                 project/'tests/test_parser.py', project/'tests/test_classifier.py',
+                 project/'tests/test_database.py']:
         if not path.exists():
             raise FileNotFoundError(path)
         spec = importlib.util.spec_from_file_location('quality_' + path.stem, path)

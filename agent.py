@@ -13,6 +13,7 @@ from parser import (
     is_date_followup, extract_classrooms, department_matches, groups,
 )
 from responses import format_results, DAY_NAMES, SCHEDULE_ACTIONS
+from dialogue import short_reply, target_reply, selection, detail, topic_reply, day_reply, lesson_reply
 
 CLASSIFIER = QuestionClassifier()
 PROFILE_GROUP_ACTIONS = {'get_group_schedule', 'get_exam_schedule'}
@@ -47,23 +48,23 @@ def make_result(text, status, category='other', action='unknown', confidence=Non
 
 class Agent:
     def __init__(self):
-        self.schedule = None
-        self.pending = None
-        self.last_result = None
         self.profile_group = None
-        self.context = None
-        self.selection = None
+        self.reset()
 
     def reset(self):
         self.schedule = self.pending = self.context = self.selection = None
+        self.topic = self.detail_needed = self.last_result = None
 
     def _missing_field(self, action, params):
         return next((f for f in REQUIRED_FIELDS[action] if params.get(f) is None), None)
 
     def _execute(self, action, params, category, confidence=None, group_source=None):
         records = execute_action(action, **params)
+        self.detail_needed = self.topic = None
+        self.schedule = None
         if action in SCHEDULE_ACTIONS:
-            self.schedule = dict(action=action, params=params.copy(), group_source=group_source)
+            self.schedule = dict(action=action, params=params.copy(), group_source=group_source,
+                                 records=records, selection=self.selection, index=None)
         self.context = dict(action=action, params=params.copy(), records=records)
         status = 'answered' if records else 'not_found'
         if action in PROFILE_GROUP_ACTIONS and params.get('group_name') not in groups():
@@ -77,21 +78,23 @@ class Agent:
             heading = f"{target} · {DAY_NAMES[params['weekday']]}\n"
             note = ('\n\nВ базе только первая учебная неделя. Это её шаблон для выбранного дня; '
                     'календарные изменения и отмены здесь не подтверждаются.')
-            if records and isinstance(self.selection, int):
-                if 1 <= self.selection <= len(records):
-                    answer = format_results(action, [records[self.selection - 1]], params)
-                else:
-                    answer = f'В базе на этот день занятий: {len(records)}. Пары №{self.selection} в списке нет.'
-                    status = 'not_found'
-            elif records and self.selection in {'first', 'last', 'count', 'route'}:
-                if self.selection == 'count':
-                    answer = f'В базе на этот день занятий: {len(records)}.'
-                else:
-                    record = records[-1] if self.selection == 'last' else records[0]
+            choice = self.selection
+            if choice == 'count':
+                answer = f'В базе на этот день занятий: {len(records)}.'
+            elif records and choice is not None:
+                route = isinstance(choice, tuple)
+                number = choice[1] if route else choice
+                number = len(records) if number == 'last' else number
+                if 1 <= number <= len(records):
+                    self.schedule['index'] = number - 1
+                    record = records[number - 1]
                     answer = format_results(action, [record], params)
-                    if self.selection == 'route':
+                    if route:
                         rooms = execute_action('find_classroom', room_number=record['classroom'])
                         answer += '\n\n' + format_results('find_classroom', rooms, {})
+                else:
+                    answer = f'В базе на этот день занятий: {len(records)}. Пары №{number} в списке нет.'
+                    status = 'not_found'
             answer = heading + answer + note
         if action == 'get_exam_schedule':
             answer = f"Экзамены группы {params['group_name']}\n" + answer
@@ -129,6 +132,9 @@ class Agent:
         """Returns a clarification before executing anything ambiguous or unsupported."""
         text = normalize(message)
         if action in SCHEDULE_ACTIONS:
+            if has(text, r'(?:следующ|предыдущ)\w* недел\w*') or text == 'на неделе':
+                return make_result('В базе есть только шаблон первой недели. Укажи один день.',
+                                   'unavailable', 'schedule', action)
             if extract_week_type(message) == 2:
                 return make_result('Расписание второй учебной недели пока отсутствует в базе. '
                                    'Доступна только первая неделя.', 'unavailable', 'schedule', action)
@@ -217,6 +223,10 @@ class Agent:
                                'needs_info', action='complaint')
         if pending['kind'] == 'intent_choice':
             choices = pending['choices']
+            text = short_reply(text)
+            word = selection(text)
+            if isinstance(word, int) and lesson_reply(text):
+                text = str(word)
             if text.isdecimal() and 1 <= int(text) <= len(choices):
                 self.pending = None
                 chosen = CLASSIFIER._result(choices[int(text)-1]['id'])
@@ -239,21 +249,36 @@ class Agent:
             self.pending = {**pending, 'kind': 'fields'}
             self.pending['params'][pending['field']] = None
             return self._continue_pending(message, item)
-        if pending['kind'] == 'schedule_target':
-            group, teacher = extract_group(message), extract_teacher(message)
-            if group or teacher:
+        group, teacher = extract_group(message), extract_teacher(message)
+        if pending['kind'] == 'schedule_target' or pending.get('action') in SCHEDULE_ACTIONS:
+            if (group or teacher) and target_reply(message, group, teacher):
                 action = 'get_group_schedule' if group else 'get_teacher_schedule'
-                params = {'weekday': pending['weekday'],
+                invalid = self._validate_message(action, message)
+                if invalid:
+                    return invalid
+                self.selection = pending.get('selection')
+                day = pending.get('weekday') or pending.get('params', {}).get('weekday')
+                params = {'weekday': extract_weekday(message) or day,
                           'group_name' if group else 'teacher_name': group or teacher}
-                self.pending = None
+                suggestion = self._choose_entity(action, params, message, 'schedule', None)
+                if suggestion:
+                    return suggestion
                 return self._start_action(action, params, 'schedule')
-            if item.get('type') != 'fallback':
+        if pending['kind'] == 'schedule_target':
+            if day_reply(short_reply(message)):
+                invalid = self._validate_message('get_group_schedule', message)
+                if invalid:
+                    return invalid
+                pending['weekday'] = extract_weekday(message)
+            elif item.get('type') != 'fallback':
                 self.pending = None
                 return self._respond_item(item, message)
             return make_result('Уточни, расписание какой группы или преподавателя тебе нужно. '
                                'Для отмены напиши «отмена».', 'needs_info', 'schedule', 'followup')
         action = pending['action']
         # A clear new question can interrupt slot filling, except a parameter-only reply.
+        if action == 'find_classroom' and re.fullmatch(r'\d{1,4}[а-я]?', short_reply(message)):
+            message = short_reply(message)
         extracted = extract_params(action, message)
         parameter_reply = self._parameter_reply(message, extracted)
         if not parameter_reply and item.get('type') not in {'fallback'}:
@@ -274,10 +299,13 @@ class Agent:
             suggestion = self._choose_entity(action, params, message, pending['category'], pending['confidence'])
             if suggestion:
                 return suggestion
-            return make_result(UNKNOWN + '\n\n' + FIELD_QUESTIONS[self._missing_field(action, params)]
-                               if self._missing_field(action, params) else UNKNOWN, 'unknown')
+            missing = self._missing_field(action, params)
+            prompt = FIELD_QUESTIONS[missing] if missing else 'Уточни запрос или напиши «отмена».'
+            return make_result(prompt, 'unknown', pending['category'], action)
         params.update({k: v for k, v in extracted.items() if v is not None})
-        self.selection = pending.get('selection')
+        self.selection = self._selection(message, action)
+        if self.selection is None:
+            self.selection = pending.get('selection')
         suggestion = self._choose_entity(action, params, message, pending['category'], pending['confidence'])
         if suggestion:
             return suggestion
@@ -287,15 +315,10 @@ class Agent:
         if not any(value is not None for value in params.values()):
             return False
         text = normalize(message)
-        # Reject a recognized weekday embedded in an unrelated sentence.
-        if is_date_followup(text):
+        if day_reply(short_reply(text)):
             return True
-        if extract_group(text):
-            rest = re.sub(r'[а-яa-z]{2,5}\s*\d{1,2}\s*[- ]?\s*\d{2}\s*[а-яa-z]', '', text)
-            rest = re.sub(r'\b(?:а|нет|теперь|лучше|группа|для|на|пожалуйста)\b', '', rest).strip(' ?!.,')
-            return not rest or is_date_followup(rest)
-        if extract_teacher(text) and len(text.split()) <= 4:
-            return True
+        if params.get('group_name') or params.get('teacher_name'):
+            return target_reply(text, params.get('group_name'), params.get('teacher_name'))
         if params.get('room_number') and re.fullmatch(r'\d{1,4}[а-я]?', text):
             return True
         return bool(params.get('department_name') and len(text.split()) <= 7)
@@ -303,20 +326,10 @@ class Agent:
     def _selection(self, message, action):
         text = normalize(message)
         if action in SCHEDULE_ACTIONS:
-            ordinal = re.search(r'\b(\d{1,2})(?:-?(?:я|ая|ой))?\s+пар\w*\b', text)
-            if ordinal:
-                return int(ordinal[1])
-            for prefix, number in [('втор', 2), ('трет', 3), ('четверт', 4), ('пят', 5), ('шест', 6)]:
-                if has(text, prefix + r'\w*\s+пар\w*'):
-                    return number
-            if has(text, r'сколько\s+(?:у\s+нас\s+|у\s+меня\s+)?пар|количество\s+занятий'):
-                return 'count'
-            if has(text, r'перв\w*\s+(?:пар\w*|заняти\w*)') and has(text, r'где|дойти|пройти|аудитор\w*'):
-                return 'route'
-            if has(text, r'последн\w*\s+(?:пар\w*|заняти\w*)'):
-                return 'last'
-            if has(text, r'перв\w*\s+(?:пар\w*|заняти\w*)|к\s+скольки|во\s+сколько\s+начина\w*'):
-                return 'first'
+            chosen = selection(text)
+            if chosen not in (None, 'count') and has(text, r'где|дойти|пройти|попасть|аудитор\w*'):
+                return ('route', chosen)
+            return chosen
         if action == 'get_buildings':
             match = re.search(r'\b(?:корпус\w*|здани[ея])\s+([а-я]+)', text)
             if match and match[1] not in {'есть', 'находится', 'университета', 'в', 'и'}:
@@ -327,10 +340,15 @@ class Agent:
         kind, intent = item.get('type'), item.get('intent')
         action, category, confidence = item.get('action'), item.get('category', 'other'), item.get('confidence')
         if kind == 'fallback':
-            self.context = self.schedule = None
             return make_result(UNKNOWN, 'unknown', confidence=confidence)
+        if kind != 'social' or intent == 'library_hours':
+            self.topic = self.detail_needed = self.context = self.schedule = None
+            if item.get('id') in {'Q02', 'Q12', 'Q14'} or intent in {'library_help', 'library_hours'}:
+                self.topic = 'library'
+            elif item.get('id') in {'Q11', 'Q20'}:
+                self.topic = 'scholarship'
         if kind == 'clarification':
-            if intent == 'complaint_draft':
+            if intent in {'complaint_draft', 'complaint'}:
                 self.pending = dict(kind='complaint_draft')
                 return make_result('Опиши, что произошло и где. Затем я покажу текст обращения '
                                    'для подтверждения.', 'needs_info', action='complaint')
@@ -419,11 +437,183 @@ class Agent:
         result.update(request_id=request_id, request_description=description)
         return result
 
+    def _related(self, action, field, value, category):
+        """Keep the original day and lesson when opening a related lookup."""
+        schedule = self.schedule
+        self.selection = None
+        result = self._start_action(action, {field: value}, category)
+        self.schedule = schedule
+        return result
+
+    def _followup(self, message, item):
+        """Resolve fragments conservatively. Complete new questions use normal routing."""
+        if item.get('reason') in {'foreign_domain', 'unsupported_instruction', 'unsupported_task', 'negated_request'}:
+            return None
+        if item.get('type') in {'escalation', 'static', 'social', 'unsupported', 'clarification'}:
+            return None
+        text = short_reply(message)
+        if not text:
+            return None
+        topic = topic_reply(self.topic, text)
+        if topic:
+            target = CLASSIFIER.special(topic) if topic == 'library_hours' else CLASSIFIER._result(topic)
+            return self._respond_item(target, message)
+
+        ctx = self.context or {}
+        current = ctx.get('action')
+        rows = ctx.get('records', [])
+        schedule = self.schedule
+        params = schedule['params'] if schedule else {}
+        group = extract_group(message)
+        teacher = extract_teacher(message)
+        date = date_info(message)
+        action = item.get('action')
+        day = date['weekday'] if date['mentioned'] else params.get('weekday')
+        if group and target_reply(message, group=group):
+            if current == 'get_exam_schedule':
+                return self._respond_item(CLASSIFIER._result('Q10'), message)
+            action = 'get_group_schedule'
+        elif teacher and target_reply(message, teacher=teacher):
+            if date['mentioned'] or current == 'get_teacher_schedule' or (
+                    schedule and has(normalize(message), r'а у|теперь у')):
+                action = 'get_teacher_schedule'
+            else:
+                return None
+        elif group or teacher or len(extract_groups(message)) > 1 or teacher_matches(message):
+            return None
+
+        if schedule and lesson_reply(text) and action == 'find_classroom':
+            action = schedule['action']
+        elif current == 'find_classroom' and re.fullmatch(r'(?:номер )?\d{1,4}[а-я]?', text):
+            return self._respond_item(CLASSIFIER._result('Q01'), text.split()[-1])
+        if schedule and params.get('group_name') and action == 'get_exam_schedule' and not has(text, r'мо\w*|нашей|у нас|у меня'):
+            invalid = self._validate_message(action, message)
+            if invalid:
+                return invalid
+            return self._start_action(action, {'group_name': params['group_name']}, 'exams',
+                                      group_source=schedule['group_source'])
+        request = detail(text)
+        if schedule and request == 'room' and has(text, 'кабинет') and params.get('teacher_name'):
+            request = 'teacher'
+        if schedule and request == 'room' and has(text, 'кабинет') and current == 'find_classroom':
+            request = 'teacher'
+        if rows and current == 'find_classroom' and request == 'room':
+            return make_result(format_results(current, rows, {}), 'answered', 'navigation', current)
+        if rows and current in {'find_teacher', 'find_department'} and not (
+                schedule and has(text, r'аудитори\w*|пара')):
+            if request == 'room' and has(text, r'пройти|дойти|добраться|попасть|маршрут|туда|этаж\w*'):
+                return self._related('find_classroom', 'room_number', rows[0]['office'], 'navigation')
+            if request in {'teacher', 'room'} or (current == 'find_department' and text in ('часы работы', 'когда работает', 'кто декан')):
+                return make_result(format_results(current, rows, {}), 'answered', item.get('category', 'contacts'), current)
+
+        # A lesson detail must identify a single record, never the first by default.
+        if schedule or current == 'get_exam_schedule':
+            entries = schedule['records'] if schedule else rows
+            index = schedule.get('index') if schedule else None
+            if request and not (schedule and action in SCHEDULE_ACTIONS and (teacher or group)):
+                if request == 'teacher' and params.get('teacher_name'):
+                    return self._related('find_teacher', 'teacher_name', params['teacher_name'], 'teachers')
+                if not entries:
+                    return make_result('Для этого запроса нет записей. Уточни группу или день.', 'not_found')
+                if index is None and len(entries) != 1:
+                    if schedule:
+                        self.detail_needed = request
+                        return make_result(f'Какую пару ты имеешь в виду? Укажи номер от 1 до {len(entries)}.',
+                                           'needs_info', 'schedule', 'followup')
+                    return make_result('В расписании несколько экзаменов. Уточни фамилию или аудиторию.', 'needs_info')
+                row = entries[index or 0]
+                if request == 'teacher':
+                    return self._related('find_teacher', 'teacher_name', row['teacher_name'], 'teachers')
+                if request == 'room':
+                    return self._related('find_classroom', 'room_number', row['classroom'], 'navigation')
+                return make_result(format_results(schedule['action'] if schedule else current, [row], {}),
+                                   'answered', 'schedule', schedule['action'] if schedule else current)
+
+        date_only = day_reply(text)
+        if current == 'get_exam_schedule' and date_only:
+            return self._validate_message(current, message)
+        # "His schedule" after a selected lesson refers to its teacher.
+        if (schedule and not group and not teacher and not params.get('teacher_name')
+                and has(text, 'его|ее|него|нее') and (date_only or action in SCHEDULE_ACTIONS)):
+            index = schedule.get('index')
+            if index is None and len(schedule['records']) != 1:
+                self.selection = None
+                return self._start_action('get_teacher_schedule', {'weekday': day}, 'schedule')
+            teacher = schedule['records'][index or 0]['teacher_name']
+            action = 'get_teacher_schedule'
+        if current == 'find_teacher' and rows and not group and not teacher and (
+                (date_only or (action == 'get_group_schedule' and has(text, 'расписание') and
+                 not has(text, r'мо\w*|групп\w*|у нас|у меня'))) and not schedule or
+                has(text, r'его|ее|него|нее|он|она') and
+                (action in SCHEDULE_ACTIONS or is_date_followup(re.sub(r'\b(?:у него|у нее|он|она)\b', '', text)))):
+            action = 'get_teacher_schedule'
+            teacher = ctx['params']['teacher_name']
+        if not schedule and not teacher and not group:
+            return None
+        use_profile = (schedule and not (group or teacher) and has(text, 'у меня|у нас')
+                       and self.profile_group and (date_only or action == 'get_group_schedule'))
+        if use_profile:
+            action, group = 'get_group_schedule', self.profile_group
+
+        # Do not let a previous target override an explicit new profile request.
+        if has(text, r'мое|моей|моя|мою|мои|нашей|наша|групп\w*|преподавател\w*') and not (group or teacher):
+            return None
+        if action in SCHEDULE_ACTIONS and not (group or teacher):
+            action = schedule['action']
+        elif not (teacher or group):
+            if action is not None or item.get('type') != 'fallback':
+                return None
+            if not (date_only or lesson_reply(text) or re.fullmatch(
+                    r'сколько(?: их| всего)?|все(?: пары)?|целиком|полностью|повтори|раз|к скольки|'
+                    r'во сколько заканчиваются|(?:на )?(?:всю |следующей |следующую |второй |вторая |первой |первую )?недел[еяию]|'
+                    r'следующ(?:ая|ую)|предыдущ(?:ая|ую)|дальше', text)):
+                return None
+            action = schedule['action']
+        invalid = self._validate_message(action, message)
+        if invalid:
+            return invalid
+        chosen = self._selection(message, action)
+        if lesson_reply(text) and re.search(r'\d+', text):
+            chosen = int(re.search(r'\d+', text)[0])
+            if has(text, r'где|аудитории'):
+                chosen = ('route', chosen)
+        if text in {'сколько', 'сколько всего'} or has(text, 'сколько их'):
+            chosen = 'count'
+        if text in ('повтори', 'раз') and schedule:
+            chosen = schedule.get('selection')
+        if schedule and has(text, r'следующая|следующую|предыдущая|предыдущую|дальше'):
+            index = schedule.get('index')
+            if index is None:
+                return make_result('С какой пары начать? Укажи её номер.', 'needs_info', 'schedule', action)
+            chosen = index if text.startswith('предыдущ') else index + 2
+        self.selection = chosen
+        source = None
+        if action == 'get_group_schedule':
+            values = dict(group_name=group or params.get('group_name'), weekday=day)
+            source = 'profile' if use_profile else ('explicit' if group else schedule.get('group_source'))
+        else:
+            values = dict(teacher_name=teacher or params.get('teacher_name'), weekday=day)
+        suggestion = self._choose_entity(action, values, message, 'schedule', None)
+        if suggestion:
+            return suggestion
+        needed = self.detail_needed if (isinstance(chosen, int) or chosen == 'last') and not (group or teacher or date['mentioned']) else None
+        result = self._start_action(action, values, 'schedule', group_source=source)
+        if needed and result['status'] == 'answered':
+            row = self.schedule['records'][self.schedule['index']]
+            if needed == 'teacher':
+                return self._related('find_teacher', 'teacher_name', row['teacher_name'], 'teachers')
+            if needed == 'room':
+                return self._related('find_classroom', 'room_number', row['classroom'], 'navigation')
+        return result
+
     def _process(self, message):
         text = normalize(message).strip(' .!?')
         if text in {'/cancel', 'отмена', 'отменить', 'отмени', 'сброс', 'забудь', 'начнем заново'}:
             self.reset()
             return make_result('Текущий запрос отменён. Можно задать новый вопрос.', 'cancelled')
+        if text in {'повтори', 'еще раз', 'повтори пожалуйста'} and self.last_result and (
+                self.last_result['status'] in {'answered', 'needs_info', 'not_found'}):
+            return self.last_result.copy()
         item = CLASSIFIER.classify(message)
         if self.pending:
             # Help, directories and social acknowledgements preserve an unfinished question.
@@ -433,32 +623,21 @@ class Agent:
                 self.pending = saved
                 return response
             return self._continue_pending(message, item)
-        if is_date_followup(message):
+        followup = self._followup(message, item)
+        if followup is not None:
+            return followup
+        if day_reply(short_reply(message)):
             invalid = self._validate_message('get_group_schedule', message)
             if invalid:
                 return invalid
             weekday = extract_weekday(message)
             self.selection = None
-            if self.schedule:
-                return self._start_action(self.schedule['action'],
-                    {**self.schedule['params'], 'weekday': weekday}, 'schedule',
-                    group_source=self.schedule.get('group_source'))
             if self.profile_group:
                 return self._start_action('get_group_schedule', {'weekday': weekday}, 'schedule')
             self.pending = dict(kind='schedule_target', weekday=weekday)
             return make_result('Уточни, расписание какой группы или преподавателя тебе нужно.',
                                'needs_info', 'schedule', 'followup')
-        # Explicit group-only corrections carry over the previous day, not the profile group.
         group = extract_group(message)
-        if self.schedule and group and self._parameter_reply(message, {'group_name': group}):
-            params = {'group_name': group, 'weekday': extract_weekday(message) or self.schedule['params']['weekday']}
-            return self._start_action('get_group_schedule', params, 'schedule', group_source='explicit')
-        # Resolve pronouns only from one immediately available factual entity.
-        if self.context and has(text, r'его|ее|него|нее') and item.get('action') in {'find_teacher', 'get_teacher_schedule'}:
-            name = self.context['params'].get('teacher_name')
-            if name:
-                message = re.sub(r'\b(?:его|ее|него|нее)\b', name, text)
-                item = CLASSIFIER.classify(message)
         if group and item.get('type') == 'fallback' and self._parameter_reply(message, {'group_name': group}):
             return self._start_action('get_group_schedule', {'group_name': group, 'weekday': extract_weekday(message)}, 'schedule')
         return self._respond_item(item, message)
@@ -472,6 +651,7 @@ class Agent:
             try:
                 outcome = self._process(message.strip())
             except Exception:
+                self.reset()
                 # No fabricated answers, SQL errors, local paths or stale success on failure.
                 outcome = make_result('Не удалось получить данные. Попробуй ещё раз позже.', 'error')
         self.last_result = outcome.copy()
